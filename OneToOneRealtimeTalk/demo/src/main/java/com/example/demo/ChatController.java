@@ -26,6 +26,11 @@ public class ChatController {
         this.messagingTemplate = messagingTemplate;
     }
 
+    /**
+     * 儲存時間戳記，並將訊息廣播給訂閱該房間的使用者
+     * @param roomId String
+     * @param message ChatMessage
+     */
     @MessageMapping("/chat/{roomId}")
     public void sendMessage(@DestinationVariable String roomId, ChatMessage message){
         System.out.println("====== 成功進入 Controller！收到房間: " + roomId + "，內容: " + message);

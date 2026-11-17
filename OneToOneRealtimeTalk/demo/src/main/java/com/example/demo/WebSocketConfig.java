@@ -27,6 +27,11 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
         config.setApplicationDestinationPrefixes("/app");
     }
     
+
+    /**
+     * 
+     * 作為 WebSocket 連線的端點，前端會使用 SockJS 連線到這個端點
+     */
     @Override
     public void registerStompEndpoints(StompEndpointRegistry registry) {
         registry.addEndpoint("/chatroom")

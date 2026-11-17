@@ -19,6 +19,10 @@ public class ChatRoomService {
         this.mongoTemplate = mongoTemplate;
     }
 
+    /**
+     * 更新房間的最後活躍時間
+     * @param roomId String
+     */
     public void touchRoomLastActive(String roomId) {
         long currentTime = System.currentTimeMillis();
         long lastUpdatedTime = lastUpdatedMap.getOrDefault(roomId, 0L);
@@ -34,6 +38,7 @@ public class ChatRoomService {
     public List<ChatRoom> getRoomList() {
         return mongoTemplate.findAll(ChatRoom.class, "chat_rooms");
     }
+
 
     public ChatRoom createRoom(String roomName) {
         ChatRoom chatRoom = new ChatRoom(java.util.UUID.randomUUID().toString(), roomName, LocalDateTime.now());

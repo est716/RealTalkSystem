@@ -16,20 +16,18 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 
 
-
-
-
 @RestController
 @AllArgsConstructor
-@NoArgsConstructor
 @RequestMapping("/api/rooms") // RequestMapping 走http連線，與websocket區隔
 public class RoomController {
     
     private ChatRoomService chatRoomService;
 
+    protected record CreateRoomRequest(String roomName) {}
+
     @PostMapping("/createRoom")
-    public ResponseEntity<ChatRoom> createRoom(@RequestBody String roomName) {
-        ChatRoom chatRoom = chatRoomService.createRoom(roomName);
+    public ResponseEntity<ChatRoom> createRoom(@RequestBody CreateRoomRequest request) {
+        ChatRoom chatRoom = chatRoomService.createRoom(request.roomName());
         return ResponseEntity.ok(chatRoom);
     }
 
@@ -43,4 +41,13 @@ public class RoomController {
         return ResponseEntity.ok(chatRoomService.getChatRoomRecord(roomId));
     }
     
+    protected record DeleteRoomRequest(String roomId) {}
+
+    @PostMapping("/deleteRoom")
+    public String postMethodName(@RequestBody DeleteRoomRequest request) {
+        chatRoomService.deleteRoom(request.roomId());
+        return "Room deleted successfully";
+    }
+    
+
 }
