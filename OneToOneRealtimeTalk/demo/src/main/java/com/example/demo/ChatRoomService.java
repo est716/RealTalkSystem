@@ -11,6 +11,9 @@ import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Service;
 
+import com.example.demo.models.ChatMessage;
+import com.example.demo.models.ChatRoom;
+
 @Service
 public class ChatRoomService {
     private final MongoTemplate mongoTemplate;

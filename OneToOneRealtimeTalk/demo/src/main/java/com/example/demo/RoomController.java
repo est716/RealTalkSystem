@@ -2,8 +2,10 @@ package com.example.demo;
 
 import org.springframework.web.bind.annotation.RestController;
 
+import com.example.demo.models.ChatMessage;
+import com.example.demo.models.ChatRoom;
+
 import lombok.AllArgsConstructor;
-import lombok.NoArgsConstructor;
 
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
