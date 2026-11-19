@@ -7,8 +7,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.springframework.context.event.EventListener;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.stereotype.Component;
+import org.springframework.web.socket.messaging.SessionDisconnectEvent;
 import org.springframework.web.socket.messaging.SessionSubscribeEvent;
-
+import org.springframework.web.socket.messaging.SessionUnsubscribeEvent;
 /**
  * 
  * RoomUserCounter
@@ -32,10 +33,13 @@ public class RoomUserCounter {
     public void handleSubscribe(SessionSubscribeEvent event){
         StompHeaderAccessor headerAccessor = StompHeaderAccessor.wrap(event.getMessage());
         String destination = headerAccessor.getDestination();
-        
+        String subId = headerAccessor.getSubscriptionId();
+        Map<String, Object> sessionAttributes = headerAccessor.getSessionAttributes();
         if(destination != null && destination.startsWith("/topic/")){
+            Map<String, String> userSubs = (Map<String, String>) sessionAttributes.computeIfAbsent("userSubs", k -> new ConcurrentHashMap<String, String>());
+            userSubs.put(subId, destination);
+            // 取得房間ID，並增加該房間的使用者數量
             String roomId = destination.replace("/topic/", "");
-            
             roomUserCount.computeIfAbsent(roomId, k -> new AtomicInteger(0))
                                             .incrementAndGet();
         }
@@ -46,17 +50,33 @@ public class RoomUserCounter {
      * @param event
      */
     @EventListener 
-    public void handleUnsubscribe(SessionSubscribeEvent event){
+    public void handleUnsubscribe(SessionUnsubscribeEvent event){
         StompHeaderAccessor headerAccessor = StompHeaderAccessor.wrap(event.getMessage());
-        String destination = headerAccessor.getDestination();
+        String subId = headerAccessor.getSubscriptionId();
+        Map<String, Object> sessionAttributes = headerAccessor.getSessionAttributes();
         
-        if(destination != null && destination.startsWith("/topic/")){
-            String roomId = destination.replace("/topic/", "");
-            roomUserCount.computeIfPresent(roomId, (k, count) -> {
-                return count.decrementAndGet() > 0 ? count : null;
-            });
+        if(subId != null && sessionAttributes != null){
+            Map<String, String> userSubs = (Map<String, String>) sessionAttributes.get("userSubs");
+            String destination = userSubs != null ? userSubs.remove(subId) : null;
+            decrementRoomUserCount(destination);
         }
     }
+
+    
+
+    @EventListener 
+    public void handleDisconnect(SessionDisconnectEvent event){
+        StompHeaderAccessor headerAccessor = StompHeaderAccessor.wrap(event.getMessage());
+        Map<String, Object> sessionAttributes = headerAccessor.getSessionAttributes();
+        if(sessionAttributes != null){
+            Map<String, String> userSubs = (Map<String, String>) sessionAttributes.get("userSubs");
+            if(userSubs != null){
+                userSubs.values().forEach(this::decrementRoomUserCount);
+                userSubs.clear();
+            }
+        }
+    }
+
     /**
      * 取得指定房間的使用者數量
      * @param roomId String
@@ -64,5 +84,14 @@ public class RoomUserCounter {
      */
     public int getCurrentCount(String roomId) {
         return roomUserCount.getOrDefault(roomId, new AtomicInteger(0)).get();
+    }
+
+    private void decrementRoomUserCount(String destination) {
+        if (destination != null && destination.startsWith("/topic/")) {
+            String roomId = destination.replace("/topic/", "");
+            roomUserCount.computeIfPresent(roomId, (k, count) -> 
+                count.decrementAndGet() > 0 ? count : null
+            );
+        }
     }
 }   

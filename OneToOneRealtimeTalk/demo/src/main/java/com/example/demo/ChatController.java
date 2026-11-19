@@ -38,8 +38,10 @@ public class ChatController {
         System.out.println("====== 成功進入 Controller！收到房間: " + roomId + "，內容: " + message);
         ChatMessage messageToSave = message.withRoomAndTimestamp(roomId, LocalDateTime.now());
         chatRoomService.touchRoomLastActive(roomId);
-        ChatMessage savedMessage = mongoTemplate.save(messageToSave, "chat_messages_" + roomId);
-        messagingTemplate.convertAndSend("/topic/" + roomId, savedMessage);
+        if (messageToSave != null){
+            ChatMessage savedMessage = mongoTemplate.save(messageToSave, "chat_messages_" + roomId);
+            messagingTemplate.convertAndSend("/topic/" + roomId, savedMessage);
+        }
     }
     
 }
