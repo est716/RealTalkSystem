@@ -9,10 +9,13 @@ import { remember, forget } from './recent'
 const id = useRoute().params.roomId
 const router = useRouter()
 const messages = ref([])
-const draft = ref('')
+const messageInput = ref()
 const error = ref('')
 const ready = ref(false)
 const retry = ref(0)
+const historyFailed = ref(false)
+// 補訊失敗時保留原游標，避免新收到的即時訊息讓重試跳過缺漏區間。
+let resumeFrom
 const title = ref('聊天室')
 const log = ref()
 const unread = ref(false)
@@ -104,12 +107,13 @@ watch([connected, retry], async ([online], _, cleanup) => {
       if (cancelled) return
       const room = rooms.find(room => room.id === id)
       if (!room) return expired()
+      error.value = ''
       title.value = room.name
+      return true
     } catch {
       if (!cancelled) error.value = '暫時無法確認房間狀態'
       return
     }
-    error.value = ''
   }
   let timer
   // 停止輪詢與訂閱，並使仍在等待回應的請求失效。
@@ -120,28 +124,32 @@ watch([connected, retry], async ([online], _, cleanup) => {
     clearInterval(timer)
     unsubscribe()
   })
+  if (!historyFailed.value) resumeFrom = joined ? messages.value.at(-1)?.id ?? 'start' : undefined
   try {
-    // 首次進入只取最新一頁；同一頁面重新連線時從最後收到的訊息往後補齊。
-    const page = joined
-      ? { messages: await catchUp(fetchPage, messages.value.at(-1)?.id, () => cancelled) }
+    const page = resumeFrom
+      ? { messages: await catchUp(fetchPage, resumeFrom, () => cancelled) }
       : await fetchPage({})
     if (cancelled) return
-    // 補訊回應只描述往後是否還有訊息，不影響往前載入的狀態。
-    if (!joined) hasOlder.value = page.hasMore
-    messages.value = mergeHistory(messages.value, [...page.messages, ...pending])
-    joined = ready.value = true
-    bottom()
-    timer = setInterval(checkRoom, 30000)
+    if (!resumeFrom) hasOlder.value = page.hasMore
+    messages.value = mergeHistory(messages.value, page.messages)
+    historyFailed.value = false
     checkRoom()
   } catch (e) {
     if (cancelled) return
-    if (e.response?.status === 404) expired()
-    else {
-      cancelled = true
+    if (e.response?.status === 404) return expired()
+    historyFailed.value = true
+    // 歷史服務暫時失敗時，另外確認房間仍有效，讓訂閱和發言繼續運作。
+    if (!await checkRoom() || cancelled) {
       pending.length = 0
-      error.value = '無法載入聊天紀錄。'
+      cancelled = true
+      return
     }
   }
+  messages.value = mergeHistory(messages.value, pending)
+  pending.length = 0
+  joined = ready.value = true
+  bottom()
+  timer = setInterval(checkRoom, 30000)
 }, { immediate: true })
 
 // 只有曾成功進入且仍有效的房間才列入近期加入。
@@ -151,10 +159,13 @@ onBeforeUnmount(() => {
 
 // 送出後等待後端廣播，避免本地先插入未確認的訊息。
 function submit() {
-  if (!draft.value.trim() || !ready.value) return
+  // 直接讀取輸入框，避免中文輸入法尚未同步到 Vue 時按鈕仍被停用。
+  const input = messageInput.value
+  const content = input.value.trim()
+  if (!content || !connected.value || !ready.value) return
   try {
-    send(id, draft.value.trim())
-    draft.value = ''
+    send(id, content)
+    input.value = ''
   } catch { error.value = '傳送失敗，請稍後再試。' }
 }
 </script>
@@ -169,11 +180,15 @@ function submit() {
       <button v-if="connected && !ready" class="older" @click="retry++">重新載入</button>
     </p>
     <p v-else-if="!ready">連線中…</p>
+    <p v-if="ready && historyFailed" role="alert">
+      聊天紀錄載入失敗，仍可收發即時訊息。
+      <button class="older" @click="retry++">重新載入紀錄</button>
+    </p>
     <section role="log" ref="log" aria-label="聊天訊息" @scroll="onScroll">
       <button class="older" v-if="hasOlder" :disabled="!ready || loadingOlder" @click="older">
         {{ loadingOlder ? '載入中…' : olderError ? '載入失敗，點此重試' : '載入更早的訊息' }}
       </button>
-      <p v-if="!messages.length && ready"><img src="/world.svg" width="142" alt="">和大家打聲招呼吧！</p>
+      <p v-if="!messages.length && ready && !historyFailed"><img src="/world.svg" width="142" alt="">和大家打聲招呼吧！</p>
       <article v-for="msg in messages" :key="msg.id" :class="{mine: msg.senderId === role.uuid}">
         <small>{{msg.senderName}} · #{{msg.senderId?.slice(0,5)}}　{{msg.timestamp?.slice(11,16)}}</small>
         <div>{{msg.content}}</div>
@@ -181,8 +196,8 @@ function submit() {
     </section>
     <button v-if="unread" class="jump" @click="bottom"><ArrowDown/>新訊息</button>
     <form class="field" @submit.prevent="submit">
-      <input v-model="draft" maxlength="2000" aria-label="輸入訊息" placeholder="輸入訊息…" autocomplete="off">
-      <button class="primary" aria-label="送出" :disabled="!ready || !draft.trim()"><Send/></button>
+      <input ref="messageInput" required maxlength="2000" aria-label="輸入訊息" placeholder="輸入訊息…" autocomplete="off">
+      <button type="submit" class="primary" aria-label="送出" :disabled="!connected || !ready"><Send/></button>
     </form>
   </main>
 </template>

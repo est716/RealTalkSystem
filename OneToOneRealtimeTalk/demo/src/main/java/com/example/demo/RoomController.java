@@ -43,15 +43,15 @@ public class RoomController {
 
     /** 舊版查詢只回傳最新訊息陣列。 */
     @GetMapping("/getChatRoomRecord/{roomId}")
-    public ResponseEntity<List<ChatMessage>> getChatRoomRecord(@PathVariable String roomId) {
+    public ResponseEntity<List<ChatMessage>> getChatRoomRecord(@PathVariable("roomId") String roomId) {
         return ResponseEntity.ok(chatRoomService.getChatRoomRecord(roomId));
     }
 
     /** before 與 after 擇一使用，兩者皆省略時載入最新一頁。 */
     @GetMapping("/{roomId}/messages")
-    public ChatRoomService.MessagePage history(@PathVariable String roomId,
-            @RequestParam(required = false) String before,
-            @RequestParam(required = false) String after) {
+    public ChatRoomService.MessagePage history(@PathVariable("roomId") String roomId,
+            @RequestParam(name = "before", required = false) String before,
+            @RequestParam(name = "after", required = false) String after) {
         return chatRoomService.history(roomId, before, after);
     }
 }

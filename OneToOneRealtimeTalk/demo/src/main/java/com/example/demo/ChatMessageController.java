@@ -18,7 +18,7 @@ public class ChatMessageController {
 
     /** 房間取自目的地，發送者取自連線，避免採用用戶端自行指定的身分。 */
     @MessageMapping("/chat/{roomId}")
-    public void sendMessage(@DestinationVariable String roomId, @Header("simpSessionId") String session,
+    public void sendMessage(@DestinationVariable("roomId") String roomId, @Header("simpSessionId") String session,
                             SendMessageRequest message) {
         var saved = rooms.post(roomId, roles.sender(session), message.content());
         broker.convertAndSend("/topic/" + roomId, saved);
