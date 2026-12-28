@@ -1,6 +1,7 @@
 package com.example.demo;
 
 import java.time.Clock;
+import com.example.demo.databaseconfig.ChatDatabaseFacade;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
@@ -13,7 +14,7 @@ class RoleSessionsTest {
     void refreshReplacesConnectionAndLateDisconnectCannotEndNewSession() {
         Clock clock = mock(Clock.class);
         when(clock.instant()).thenReturn(Instant.EPOCH);
-        RoleSessions roles = new RoleSessions(clock);
+        RoleSessions roles = new RoleSessions(clock, mock(ChatDatabaseFacade.class));
         var user = roles.create("guest");
         assertNotEquals(user.uuid(), roles.create("guest").uuid());
         assertThrows(ResponseStatusException.class, () -> roles.authenticate("Bearer " + user.uuid()));

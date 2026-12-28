@@ -16,6 +16,7 @@ import java.util.List;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestParam;
 
 
 @RestController
@@ -41,5 +42,12 @@ public class RoomController {
     @GetMapping("/getChatRoomRecord/{roomId}")
     public ResponseEntity<List<ChatMessage>> getChatRoomRecord(@PathVariable String roomId) {
         return ResponseEntity.ok(chatRoomService.getChatRoomRecord(roomId));
+    }
+
+    @GetMapping("/{roomId}/messages")
+    public ChatRoomService.Page history(@PathVariable String roomId,
+            @RequestParam(required = false) String before,
+            @RequestParam(required = false) String after) {
+        return chatRoomService.history(roomId, before, after);
     }
 }

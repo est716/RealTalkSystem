@@ -6,9 +6,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
 
-import org.springframework.data.domain.Sort;
-import org.springframework.data.mongodb.core.MongoTemplate;
-import org.springframework.data.mongodb.core.query.*;
+import com.example.demo.databaseconfig.ChatDatabaseFacade;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -21,7 +19,7 @@ import lombok.RequiredArgsConstructor;
 @Service
 @RequiredArgsConstructor
 public class ChatRoomService {
-    private final MongoTemplate mongo;
+    private final ChatDatabaseFacade db;
     private final Clock clock;
     // Serialize writes and cleanup for the same room in this single-instance server.
     private final Object[] locks = Stream.generate(Object::new).limit(128).toArray(Object[]::new);
@@ -34,53 +32,46 @@ public class ChatRoomService {
         return LocalDateTime.ofInstant(clock.instant().minusSeconds(86400), clock.getZone());
     }
 
-    private Query activeRooms() {
-        return Query.query(Criteria.where("lastActiveAt").gte(cutoff()));
-    }
-
-    private Query requireRoom(String id) {
-        Query query = activeRooms().addCriteria(Criteria.where("id").is(id));
-        if (!mongo.exists(query, ChatRoom.class)) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-        return query;
+    private void requireRoom(String id) {
+        if (!db.active(id, cutoff())) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
     }
 
     public List<ChatRoom> getRoomList() {
-        return mongo.find(activeRooms(), ChatRoom.class);
+        return db.list(cutoff(), false);
     }
 
     public ChatRoom createRoom(String roomName) {
-        return mongo.insert(new ChatRoom(UUID.randomUUID().toString(), roomName, LocalDateTime.now(clock)));
+        return db.createRoom(new ChatRoom(UUID.randomUUID().toString(), roomName, LocalDateTime.now(clock)));
+    }
+
+    public record Page(List<ChatMessage> messages, boolean hasMore) {}
+    private static final int PAGE_SIZE = 50;
+
+    public Page history(String roomId, String before, String after) {
+        requireRoom(roomId);
+        var rows = db.page(roomId, before, after, PAGE_SIZE + 1);
+        boolean more = rows.size() > PAGE_SIZE;
+        return new Page(more ? rows.subList(0, PAGE_SIZE) : rows, more);
     }
 
     public List<ChatMessage> getChatRoomRecord(String roomId) {
-        requireRoom(roomId);
-        Sort sort = Sort.by(Sort.Order.desc("timestamp"), Sort.Order.desc("id"));
-        Query query = Query.query(Criteria.where("roomId").is(roomId)).with(sort).limit(50);
-        return mongo.find(query, ChatMessage.class, "chat_messages_" + roomId);
+        return history(roomId, null, null).messages();
     }
 
     public ChatMessage post(String id, User sender, String content) {
         if (content == null || content.isBlank()) throw new IllegalArgumentException("Empty message");
         synchronized (lock(id)) {
-            Query room = requireRoom(id);
-            LocalDateTime now = LocalDateTime.now(clock);
-            ChatMessage message = new ChatMessage(null, sender.uuid(), sender.name(), id, content, now);
-            ChatMessage saved = mongo.insert(message, "chat_messages_" + id);
-            mongo.updateFirst(room, Update.update("lastActiveAt", now), ChatRoom.class);
-            return saved;
+            requireRoom(id);
+            var now = LocalDateTime.now(clock).truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
+            return db.post(new ChatMessage(null, sender.uuid(), sender.name(), id, content, now));
         }
     }
 
     void removeExpired() {
-        Query expired = Query.query(Criteria.where("lastActiveAt").lt(cutoff()));
-        for (ChatRoom room : mongo.find(expired, ChatRoom.class)) {
+        for (ChatRoom room : db.list(cutoff(), true)) {
             String id = room.getId();
             synchronized (lock(id)) {
-                Query stale = Query.query(Criteria.where("id").is(id).and("lastActiveAt").lt(cutoff()));
-                if (!mongo.exists(stale, ChatRoom.class)) continue;
-                // Keep the room until its history is gone so cleanup can retry on failure.
-                mongo.dropCollection("chat_messages_" + id);
-                mongo.remove(stale, ChatRoom.class);
+                db.deleteIfExpired(id, cutoff());
             }
         }
     }

@@ -38,3 +38,23 @@ java -jar build/libs/demo-0.0.1-SNAPSHOT.jar
 ```
 
 MongoDB 須先啟動。啟動後由同一個 Spring Boot 服務提供網頁、API 和 STOMP，不需要另外啟動 Vite。重新打包前請先停止使用同一路徑 JAR 的程序，或將 JAR 複製到獨立位置後再執行。
+
+## 歷史訊息與資料庫升級
+
+`GET /api/rooms/{roomId}/messages` 使用原有 Bearer 憑證，每頁至多 50 筆，回傳 `{ "messages": [...], "hasMore": true }`。以時間、MongoDB ObjectId 作為複合排序鍵。游標只需帶該房間的訊息 ID，伺服器會查出完整時間。
+
+| 查詢 | 回傳順序 |
+|---|---|
+| 無參數 | 最新一頁，新到舊 |
+| `?before=最舊訊息ID` | 嚴格早於該筆，新到舊 |
+| `?after=最新訊息ID` | 嚴格晚於該筆，舊到新 |
+| `?after=start` | 原本空房斷線重連時，從第一筆開始，舊到新 |
+
+若 hasMore 為 true，使用回應末筆 ID 繼續同方向查詢。兩個參數互斥。無效或跨房間游標回傳 400，過期房間回傳 404。舊的 getChatRoomRecord 仍回傳陣列。
+
+### MongoDB
+
+- `chat_rooms` 保存房間與活躍時間。所有新訊息寫入 `chat_messages`，索引為 `roomId ASC, timestamp DESC, _id DESC`。過期清理依房間 ID 移除訊息。
+- `users` 僅保存 UUID、暱稱與 expiresAt。每 30 秒更新存活角色並清理失效角色。若程序異常停止，MongoDB TTL 會在租期到期後清理，實際時間取決於背景掃描。token 僅在伺服器記憶體與瀏覽器分頁內。舊 main 沒有 expiresAt 的文件不會被 TTL 清除。
+- 更新前請備份並停止舊版寫入。啟動時掃描舊版 `chat_messages_{UUID}`，透過 MongoDB $merge 匯入 roomId 相符的訊息，保留原有 _id，遇到相同 _id 保留目標資料。舊集合保留到房間過期一併清除。重啟會重新掃描，需預留空間及索引建立、讀寫和列舉集合的權限。
+- 舊集合不會收到新版訊息。若要回退至舊版，須先處理切換後新增的歷史紀錄。

@@ -1,0 +1,76 @@
+package com.example.demo;
+
+import com.example.demo.databaseconfig.ChatDatabaseFacade;
+import com.example.demo.databaseconfig.ChatSchema;
+import com.example.demo.models.ChatMessage;
+import com.example.demo.models.User;
+import com.mongodb.client.MongoClients;
+import java.time.*;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.web.server.ResponseStatusException;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class HistoryTest {
+    @Test
+    @EnabledIfEnvironmentVariable(named = "SPRING_DATA_MONGODB_URI", matches = "mongodb://127[.]0[.]0[.]1:27017/.*")
+    void legacyMigrationTiesBothDirectionsAndRoomIsolation() {
+        try (var client = MongoClients.create("mongodb://127.0.0.1:27017")) {
+            var db = client.getDatabase("test_" + UUID.randomUUID());
+            try {
+                var mongo = new MongoTemplate(client, db.getName());
+                var facade = new ChatDatabaseFacade(mongo);
+                var clock = Clock.fixed(Instant.now(), ZoneOffset.UTC);
+                var service = new ChatRoomService(facade, clock);
+                var room = service.createRoom("legacy").getId();
+                var other = service.createRoom("other").getId();
+                var user = new User(UUID.randomUUID().toString(), "tester");
+                var ids = new ArrayList<String>();
+                var time = LocalDateTime.now(clock);
+                for (int i = 0; i < 121; i++) {
+                    var msg = new ChatMessage(null, user.uuid(), user.name(), room, "m" + i, time);
+                    ids.add(mongo.insert(msg, "chat_messages_" + room).id());
+                }
+                new ChatSchema(mongo);
+                new ChatSchema(mongo);
+                assertEquals(121, db.getCollection("chat_messages").countDocuments());
+                var latest = service.history(room, null, null);
+                assertTrue(latest.hasMore());
+                assertEquals(ids.reversed().subList(0, 50), latest.messages().stream().map(ChatMessage::id).toList());
+                for (boolean forward : List.of(true, false)) {
+                    var result = new ArrayList<String>();
+                    String cursor = forward ? "start" : null;
+                    while (true) {
+                        var page = service.history(room, forward ? null : cursor, forward ? cursor : null);
+                        result.addAll(page.messages().stream().map(ChatMessage::id).toList());
+                        if (!page.hasMore()) break;
+                        cursor = result.getLast();
+                        assertTrue(result.size() <= ids.size());
+                    }
+                    assertEquals(forward ? ids : ids.reversed(), result);
+                }
+                assertThrows(ResponseStatusException.class, () -> service.history(other, ids.getFirst(), null));
+                assertThrows(ResponseStatusException.class, () -> service.history(room, "bad", null));
+                assertThrows(ResponseStatusException.class, () -> service.history(room, ids.getFirst(), ids.getLast()));
+                var future = new ChatRoomService(facade, Clock.offset(clock, Duration.ofHours(20)));
+                future.post(other, user, "keep");
+                new ChatRoomService(facade, Clock.offset(clock, Duration.ofHours(25))).removeExpired();
+                assertFalse(mongo.collectionExists("chat_messages_" + room));
+                assertEquals(1, db.getCollection("chat_messages").countDocuments());
+                assertEquals("keep", future.getChatRoomRecord(other).getFirst().content());
+
+                facade.createUser(user, clock.instant().plusSeconds(120));
+                var stored = db.getCollection("users").find().first();
+                assertEquals(user.uuid(), stored.getString("_id"));
+                assertFalse(stored.containsKey("token"));
+                facade.maintainUsers(List.of(), List.of(user.uuid()), clock.instant());
+                assertEquals(0, db.getCollection("users").countDocuments());
+            } finally {
+                db.drop();
+            }
+        }
+    }
+}
