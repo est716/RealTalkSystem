@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 import { CircleHelp, X } from '@lucide/vue'
 import { role, connected } from './session'
-import Welcome from './WelComePage.vue'
+import RoleEntryPage from './RoleEntryPage.vue'
 import './theme.css'
 const help = ref()
 </script>
@@ -13,7 +13,9 @@ const help = ref()
     <span v-if="role" class="status"><i :class="{online:connected}"></i>{{ connected ? role.name : '重新連線中…' }}</span>
     <button class="help" aria-label="使用說明" @click="help.showModal()"><CircleHelp :size="19"/>使用說明</button>
   </header>
-  <Welcome v-if="!role"/>
+  <!-- 未建立角色時保留目前網址，建立成功後即可回到原本的房間。 -->
+  <RoleEntryPage v-if="!role"/>
+  <!-- 用路徑區分頁面實例，切換房間時讓舊元件解除訂閱並保存離房紀錄。 -->
   <RouterView v-else :key="$route.path"/>
   <dialog ref="help" aria-label="使用說明">
     <button class="close" aria-label="關閉" @click="help.close()"><X/></button>

@@ -12,7 +12,8 @@ import com.mongodb.client.MongoClients;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-class RoomLifecycleTest {
+/** 以不同時鐘讀寫同一份測試資料，驗證只有有效發言會延長房間壽命。 */
+class RoomLifecycleIntegrationTest {
     @Test
     @EnabledIfEnvironmentVariable(named = "SPRING_DATA_MONGODB_URI", matches = "mongodb://127[.]0[.]0[.]1:27017/.*")
     void onlyMessagesExtendLifetimeAndCleanupRemovesHistory() {
@@ -30,6 +31,7 @@ class RoomLifecycleTest {
                 later.post(active.getId(), user, "hello");
                 later.getChatRoomRecord(idle.getId());
                 assertThrows(IllegalArgumentException.class, () -> later.post(idle.getId(), user, " "));
+                // 剛好滿 24 小時仍保留；再過一秒，只有從未發言的房間到期。
                 var boundary = new ChatRoomService(store, Clock.offset(start, Duration.ofDays(1)));
                 boundary.removeExpired();
                 assertEquals(2, boundary.getRoomList().size());
@@ -38,7 +40,8 @@ class RoomLifecycleTest {
                 expired.removeExpired();
                 assertEquals(1, expired.getRoomList().size());
                 assertEquals(1, expired.getChatRoomRecord(active.getId()).size());
-                new RoomCleanup(new ChatRoomService(store, Clock.offset(start, Duration.ofDays(2)))).run();
+                // 時間推進兩天後，兩個房間及其歷史紀錄都應清空。
+                new RoomExpirationScheduler(new ChatRoomService(store, Clock.offset(start, Duration.ofDays(2)))).run();
                 assertEquals(0, db.getCollection("chat_rooms").countDocuments());
                 assertEquals(0, db.getCollection("chat_messages").countDocuments());
             } finally {

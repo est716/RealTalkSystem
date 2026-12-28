@@ -1,8 +1,8 @@
 import { useRouter } from 'vue-router';
 import axios from 'axios';
+// 舊版模組，現行頁面未引用。舊版以使用者 ID 換取房間 ID，成功後直接替換路由。
 export function useGetEnterRoomResponse() {
     const router = useRouter();
-    // get enter room response if status is not success return null else return enterRoomResponse object
     async function getEnterRoomResponse(userId: string) {
         try {
             const enterRoomResponse = await axios.post('http://localhost:8080/api/EnterRoom', { userId: userId });

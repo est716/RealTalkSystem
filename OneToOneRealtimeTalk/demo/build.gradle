@@ -7,6 +7,7 @@ plugins {
 group = 'com.example'
 version = '0.0.1-SNAPSHOT'
 
+// 編譯和測試使用 Java 21 工具鏈，與 Codespaces 的 JDK 版本一致。
 java {
 	toolchain {
 		languageVersion = JavaLanguageVersion.of(21)
@@ -27,6 +28,7 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-web'
 	implementation 'org.springframework.boot:spring-boot-starter-websocket'
 	implementation 'org.springframework.boot:spring-boot-starter-data-mongodb'
+	// Lombok 在編譯時產生建構子等程式碼，執行時無須載入。
 	compileOnly 'org.projectlombok:lombok'
 	runtimeOnly 'com.mysql:mysql-connector-j'
 	annotationProcessor 'org.projectlombok:lombok'
@@ -34,6 +36,7 @@ dependencies {
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
+// 使用 JUnit 平台執行測試，MongoDB 整合測試另有本機連線條件。
 tasks.named('test') {
 	useJUnitPlatform()
 }

@@ -1,7 +1,7 @@
 package com.example.demo;
 
 import com.example.demo.databaseconfig.ChatDatabaseFacade;
-import com.example.demo.databaseconfig.ChatSchema;
+import com.example.demo.databaseconfig.ChatSchemaInitializer;
 import com.example.demo.models.ChatMessage;
 import com.example.demo.models.User;
 import com.mongodb.client.MongoClients;
@@ -14,7 +14,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-class HistoryTest {
+/** 使用獨立的本機 MongoDB 測試資料庫，驗證移轉、游標分頁、房間隔離與角色清理。 */
+class MessageHistoryIntegrationTest {
     @Test
     @EnabledIfEnvironmentVariable(named = "SPRING_DATA_MONGODB_URI", matches = "mongodb://127[.]0[.]0[.]1:27017/.*")
     void legacyMigrationTiesBothDirectionsAndRoomIsolation() {
@@ -30,16 +31,19 @@ class HistoryTest {
                 var user = new User(UUID.randomUUID().toString(), "tester");
                 var ids = new ArrayList<String>();
                 var time = LocalDateTime.now(clock);
+                // 讓 121 筆訊息共用時間戳記，強制分頁跨越同一毫秒的資料。
                 for (int i = 0; i < 121; i++) {
                     var msg = new ChatMessage(null, user.uuid(), user.name(), room, "m" + i, time);
                     ids.add(mongo.insert(msg, "chat_messages_" + room).id());
                 }
-                new ChatSchema(mongo);
-                new ChatSchema(mongo);
+                // 連續執行兩次移轉，模擬重啟後再次掃描舊集合。
+                new ChatSchemaInitializer(mongo);
+                new ChatSchemaInitializer(mongo);
                 assertEquals(121, db.getCollection("chat_messages").countDocuments());
                 var latest = service.history(room, null, null);
                 assertTrue(latest.hasMore());
                 assertEquals(ids.reversed().subList(0, 50), latest.messages().stream().map(ChatMessage::id).toList());
+                // 雙向逐頁走完整份紀錄，比對所有 ID 與順序，避免只比筆數漏掉重複資料。
                 for (boolean forward : List.of(true, false)) {
                     var result = new ArrayList<String>();
                     String cursor = forward ? "start" : null;
@@ -55,6 +59,7 @@ class HistoryTest {
                 assertThrows(ResponseStatusException.class, () -> service.history(other, ids.getFirst(), null));
                 assertThrows(ResponseStatusException.class, () -> service.history(room, "bad", null));
                 assertThrows(ResponseStatusException.class, () -> service.history(room, ids.getFirst(), ids.getLast()));
+                // 只讓另一個房間續期，確認刪除舊房間時不會清空整個共用集合。
                 var future = new ChatRoomService(facade, Clock.offset(clock, Duration.ofHours(20)));
                 future.post(other, user, "keep");
                 new ChatRoomService(facade, Clock.offset(clock, Duration.ofHours(25))).removeExpired();
@@ -69,6 +74,7 @@ class HistoryTest {
                 facade.maintainUsers(List.of(), List.of(user.uuid()), clock.instant());
                 assertEquals(0, db.getCollection("users").countDocuments());
             } finally {
+                // 只刪除本次測試以隨機名稱建立的資料庫。
                 db.drop();
             }
         }

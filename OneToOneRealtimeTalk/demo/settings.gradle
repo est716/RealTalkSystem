@@ -1,1 +1,2 @@
+// 根專案名稱會用於預設 JAR 檔名，調整時請同步檢查 Codespaces 啟動腳本。
 rootProject.name = 'demo'

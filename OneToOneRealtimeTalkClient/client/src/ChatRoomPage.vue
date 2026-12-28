@@ -16,13 +16,16 @@ const retry = ref(0)
 const title = ref('聊天室')
 const log = ref()
 const unread = ref(false)
+// 成功載入後才記錄曾經加入，避免將無效網址寫進近期清單。
 let joined = false
+// 區分每輪連線，排除斷線前送出、重連後才返回的舊分頁請求。
 let generation = 0
 const loadingOlder = ref(false)
 const hasOlder = ref(false)
 const olderError = ref(false)
 const fetchPage = params => api.get(id + '/messages', { params })
 
+// 以畫面最早一筆為界向前載入。按鈕與捲動事件共用同一個請求鎖。
 async function older() {
   if (!ready.value || !hasOlder.value || loadingOlder.value) return
   const current = generation
@@ -32,6 +35,7 @@ async function older() {
     const page = await fetchPage({ before: messages.value[0].id })
     if (current !== generation) return
     const box = log.value
+    // 記住視窗頂端到內容底部的距離，插入舊訊息後還原原本的閱讀位置。
     const offset = box.scrollHeight - box.scrollTop
     messages.value = mergeHistory(messages.value, page.messages)
     hasOlder.value = page.hasMore
@@ -46,46 +50,54 @@ async function older() {
   }
 }
 
+// 接近頂端時預先載入。失敗後改由使用者重試，避免捲動事件持續重送。
 function onScroll() {
   const box = log.value
   if (box.scrollHeight - box.clientHeight - box.scrollTop <= 40) unread.value = false
   if (box.scrollTop <= 24 && !olderError.value) older()
 }
 
+// 等待 Vue 完成畫面更新，才可取得包含新訊息的完整高度。
 async function bottom() {
   await nextTick()
   if (log.value) log.value.scrollTop = log.value.scrollHeight
   unread.value = false
 }
 
+// 正常到達的訊息直接附加；延遲到達或重複的訊息再合併排序。
 function receive(message) {
   const box = log.value
   const near = !box || box.scrollHeight - box.clientHeight - box.scrollTop < 80
   const last = messages.value.at(-1)
   if (!last || compare(last, message) < 0) messages.value.push(message)
   else messages.value = mergeHistory(messages.value, [message])
+  // 閱讀舊紀錄時保留位置，只有接近底部或自己發言才跳至最新訊息。
   if (near || message.senderId === role.value.uuid) bottom()
   else unread.value = true
 }
 
+// 先取消離房紀錄，再跳轉，避免卸載元件時把已失效的房間加回去。
 function expired() {
   joined = false
   forget(id)
   router.replace('/recent')
 }
 
+// 每次連線成功或手動重試都建立新的訂閱，上一輪的清理函式會先執行。
 watch([connected, retry], async ([online], _, cleanup) => {
   ready.value = false
   if (!online) return
   if (!/^[0-9a-f-]{36}$/.test(id)) return expired()
   error.value = ''
   let cancelled = false
+  // 先訂閱再查歷史。查詢期間收到的即時訊息暫存在此，最後一起去重。
   const pending = []
   const unsubscribe = subscribe(id, message => {
     if (cancelled) return
     if (ready.value) receive(message)
     else pending.push(message)
   })
+  // 房間可能在所有人都沒發言時過期，即使仍在線也要定期確認。
   async function checkRoom() {
     try {
       const rooms = await api.get('getRoomList')
@@ -100,6 +112,7 @@ watch([connected, retry], async ([online], _, cleanup) => {
     error.value = ''
   }
   let timer
+  // 停止輪詢與訂閱，並使仍在等待回應的請求失效。
   cleanup(() => {
     generation++
     loadingOlder.value = false
@@ -108,10 +121,12 @@ watch([connected, retry], async ([online], _, cleanup) => {
     unsubscribe()
   })
   try {
+    // 首次進入只取最新一頁；同一頁面重新連線時從最後收到的訊息往後補齊。
     const page = joined
       ? { messages: await catchUp(fetchPage, messages.value.at(-1)?.id, () => cancelled) }
       : await fetchPage({})
     if (cancelled) return
+    // 補訊回應只描述往後是否還有訊息，不影響往前載入的狀態。
     if (!joined) hasOlder.value = page.hasMore
     messages.value = mergeHistory(messages.value, [...page.messages, ...pending])
     joined = ready.value = true
@@ -129,10 +144,12 @@ watch([connected, retry], async ([online], _, cleanup) => {
   }
 }, { immediate: true })
 
+// 只有曾成功進入且仍有效的房間才列入近期加入。
 onBeforeUnmount(() => {
   if (joined) remember(id)
 })
 
+// 送出後等待後端廣播，避免本地先插入未確認的訊息。
 function submit() {
   if (!draft.value.trim() || !ready.value) return
   try {
@@ -175,6 +192,7 @@ header{border-bottom:1px solid var(--line);padding:20px 24px;color:var(--purple)
 h2{font-size:20px;margin:0;color:#30284c;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 a{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:14px;flex:none}
 button.older{margin:auto;color:var(--purple);font-size:14px}
+/* 停用瀏覽器自動捲動定位，避免與載入舊訊息時手動還原的位置互相干擾。 */
 section{overflow-anchor:none;overflow:auto;flex:1;padding:16px 24px;background:#fcfbff}
 p{text-align:center;padding:10px}
 section p{margin-top:8vh}

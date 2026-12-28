@@ -58,3 +58,9 @@ MongoDB 須先啟動。啟動後由同一個 Spring Boot 服務提供網頁、AP
 - `users` 僅保存 UUID、暱稱與 expiresAt。每 30 秒更新存活角色並清理失效角色。若程序異常停止，MongoDB TTL 會在租期到期後清理，實際時間取決於背景掃描。token 僅在伺服器記憶體與瀏覽器分頁內。舊 main 沒有 expiresAt 的文件不會被 TTL 清除。
 - 更新前請備份並停止舊版寫入。啟動時掃描舊版 `chat_messages_{UUID}`，透過 MongoDB $merge 匯入 roomId 相符的訊息，保留原有 _id，遇到相同 _id 保留目標資料。舊集合保留到房間過期一併清除。重啟會重新掃描，需預留空間及索引建立、讀寫和列舉集合的權限。
 - 舊集合不會收到新版訊息。若要回退至舊版，須先處理切換後新增的歷史紀錄。
+
+## 後端程式導覽
+
+- `RoleController` 處理角色請求，`RoleSessionRegistry` 保存角色工作階段，`RoleAccessInterceptor` 檢查請求的角色身分。
+- `RoomController` 與 `ChatMessageController` 分別處理聊天室和訊息請求。追查歷史訊息分頁時，可搭配 `ChatRoomService` 和 `MessageHistoryIntegrationTest` 閱讀。
+- `RoomExpirationScheduler` 定期觸發過期清理。`RoomSubscriptionCounter` 統計訂閱數，同一角色的多筆訂閱可能分別計入。

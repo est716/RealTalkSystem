@@ -5,6 +5,7 @@ import { Clock3, Compass, Plus, RefreshCw, Search, History, ChevronRight, X, Mes
 import { api } from './session'
 import { recentRooms } from './recent'
 
+// 大廳與近期清單共用元件。根元件會在路徑切換時建立新的頁面實例。
 const recent = useRoute().name === 'Recent'
 const router = useRouter()
 const rooms = ref(null)
@@ -14,12 +15,14 @@ const busy = ref(false)
 let timer
 let request = 0
 
+// 輪詢與視窗重新取得焦點可能同時觸發請求，只有最新回應可以更新清單。
 async function refresh() {
   const version = ++request
   try {
     const list = await api.get('getRoomList')
     now.value = Date.now()
     if (version !== request) return
+    // 用完整房間清單排除失效項目，之後才套用使用者的搜尋條件。
     const history = recentRooms(list)
     rooms.value = recent ? history : list
     error.value = ''
@@ -28,6 +31,7 @@ async function refresh() {
   }
 }
 
+// 取得後端分配的房間識別碼後再導向，允許不同房間使用相同名稱。
 async function create() {
   busy.value = true
   try {
@@ -37,11 +41,13 @@ async function create() {
   finally { busy.value = false }
 }
 
+// 開啟頁面時立即同步，頁面停留期間定時更新，切回分頁時再查一次。
 onMounted(() => {
   refresh()
   timer = setInterval(refresh, 30000)
   window.addEventListener('focus', refresh)
 })
+// 失效化未完成的請求並解除監聽，避免離開大廳後繼續輪詢。
 onUnmounted(() => {
   request++
   clearInterval(timer)
@@ -50,10 +56,12 @@ onUnmounted(() => {
 const query = ref('')
 const dialog = ref()
 const now = ref(Date.now())
+// 近期清單沿用離開順序；所有聊天室則依最後活躍時間排序。
 const visible = computed(() => {
   const matches = (rooms.value || []).filter(room => room.name?.toLowerCase().includes(query.value.trim().toLowerCase()))
   return recent ? matches : matches.sort((a,b) => b.lastActiveAt.localeCompare(a.lastActiveAt))
 })
+// 以最近一次更新清單的時間計算相對時間，避免為每個房間各自啟動計時器。
 function lastActive(time) {
   const minutes = Math.floor((now.value - Date.parse(time))/60000)
   if (minutes < 1) return '剛剛活躍'

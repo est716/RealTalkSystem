@@ -4,7 +4,9 @@ services:
     command: sleep infinity
     volumes:
       - ..:/workspaces/RealTalkSystem:cached
+    # 與 MongoDB 共用網路命名空間，讓應用程式能透過本機位址連線。
     network_mode: service:mongo
+    # 先確認資料庫能執行命令，再啟動開發容器。
     depends_on:
       mongo:
         condition: service_healthy
@@ -12,8 +14,10 @@ services:
       SPRING_DATA_MONGODB_URI: mongodb://127.0.0.1:27017/realtalk_codespaces
   mongo:
     image: mongo:8.0.12
+    # 資料庫僅監聽回送位址，不向外部發布連接埠。
     command: ["mongod", "--bind_ip", "127.0.0.1"]
     volumes:
+      # 將資料與容器生命週期分開，重新建立容器時可沿用具名磁碟區。
       - chat-data:/data/db
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.adminCommand({ping:1}).ok === 1 ? 0 : 1)"]

@@ -1,4 +1,5 @@
 *{box-sizing:border-box}
+/* 整站共用的字型、主色與提示文字顏色。 */
 :root{font-family:Inter,"Noto Sans TC","Noto Sans CJK TC",system-ui,sans-serif;color:#2c2547;--purple:#7051d9;--soft:#f2eeff;--muted:#746e88;--line:#e6e1f2}
 body{margin:0;background:radial-gradient(ellipse at 0 60%,#eee9ff,transparent 65%),linear-gradient(145deg,#fcfbff,#f6f4ff 70%,#fff5ed);min-height:100dvh}
 button,input{font:inherit;color:inherit;background:none;border:0;min-width:0}
@@ -8,6 +9,7 @@ button{justify-content:center;padding:9px;border-radius:12px;font-weight:600}
 button:hover,a:hover{color:var(--purple);background:var(--soft)}
 button:disabled{cursor:default;opacity:.73}
 svg{flex:none;width:21px}
+/* 頁首要為角色名稱與連線狀態保留空間。 */
 .top{height:92px;max-width:1380px;padding:0 5%;margin:auto;gap:24px}
 .brand{font-size:23px;font-weight:900;letter-spacing:.05em;margin-right:auto}
 .brand:hover{background:none}
@@ -15,6 +17,7 @@ svg{flex:none;width:21px}
 .status{overflow:hidden;white-space:nowrap;max-width:32vw}
 .status i{background:orange;border-radius:50%;width:9px;height:9px;flex:none}
 .status .online{background:#31bb91}
+/* 寬螢幕採插圖與表單雙欄配置。 */
 .welcome{display:grid;grid-template-columns:1.18fr 1fr;align-items:center;gap:6%;width:min(1080px,91%);margin:auto;min-height:calc(100dvh - 155px);padding:24px 0 50px}
 .world{width:100%;filter:drop-shadow(0 24px 28px #7652c51a)}
 .entry,dialog,.panel{background:#fff;border:1px solid #eeeafa;box-shadow:0 22px 60px #4c329212;border-radius:30px;padding:clamp(26px,3.7vw,52px)}
@@ -41,6 +44,7 @@ dialog h3{font-size:16px;margin-bottom:5px}
 .close{float:right}
 [role=alert]{color:#b33a58;padding:8px 0}
 .panel{width:min(880px,94%);margin:2vh auto 32px}
+/* 小螢幕改為上下排列，限制插圖高度以保留輸入空間。 */
 @media(max-width:760px){
 .top{height:68px;gap:8px}.brand{font-size:18px;gap:4px}.brand img{width:34px}.help{font-size:13px;padding:4px;gap:3px}
 .welcome{display:flex;flex-direction:column;gap:0;padding:0 0 20px;min-height:0}
@@ -50,6 +54,7 @@ dialog h3{font-size:16px;margin-bottom:5px}
 .panel{padding:20px;border-radius:20px}
 p{font-size:14px}.note{font-size:12px;gap:4px}
 }
+/* 已登入時縮小說明按鈕，完整名稱仍由無障礙標籤提供。 */
 @media(max-width:520px){
 .top:has(.status) .help{font-size:0;gap:0}
 .top:has(.status) .help svg{width:22px;height:22px}

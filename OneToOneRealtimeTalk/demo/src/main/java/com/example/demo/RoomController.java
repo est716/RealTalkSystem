@@ -18,34 +18,38 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
 
-
+/** 提供建立房間、列出有效房間及查詢訊息的 HTTP 介面。刪除只由系統排程執行。 */
 @RestController
 @AllArgsConstructor
-@RequestMapping("/api/rooms") // RequestMapping 走http連線，與websocket區隔
+@RequestMapping("/api/rooms") // 房間管理與歷史查詢走 HTTP，即時發言走 STOMP。
 public class RoomController {
-    
+
     private ChatRoomService chatRoomService;
 
     protected record CreateRoomRequest(String roomName) {}
 
+    /** 以房間名稱建立公開聊天室，建立者沒有額外管理權。 */
     @PostMapping("/createRoom")
     public ResponseEntity<ChatRoom> createRoom(@RequestBody CreateRoomRequest request) {
         ChatRoom chatRoom = chatRoomService.createRoom(request.roomName());
         return ResponseEntity.ok(chatRoom);
     }
 
+    /** 回傳可加入的房間，讓前端同步大廳與近期清單。 */
     @GetMapping("/getRoomList")
     public ResponseEntity<List<ChatRoom>> getRoomList() {
         return ResponseEntity.ok(chatRoomService.getRoomList());
     }
-    
+
+    /** 舊版查詢只回傳最新訊息陣列。 */
     @GetMapping("/getChatRoomRecord/{roomId}")
     public ResponseEntity<List<ChatMessage>> getChatRoomRecord(@PathVariable String roomId) {
         return ResponseEntity.ok(chatRoomService.getChatRoomRecord(roomId));
     }
 
+    /** before 與 after 擇一使用，兩者皆省略時載入最新一頁。 */
     @GetMapping("/{roomId}/messages")
-    public ChatRoomService.Page history(@PathVariable String roomId,
+    public ChatRoomService.MessagePage history(@PathVariable String roomId,
             @RequestParam(required = false) String before,
             @RequestParam(required = false) String after) {
         return chatRoomService.history(roomId, before, after);

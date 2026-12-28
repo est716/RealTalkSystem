@@ -6,10 +6,12 @@ const name = ref('')
 const busy = ref(false)
 const error = ref(false)
 const pick = items => items[Math.floor(Math.random()*items.length)]
+// 隨機組合只用來提供暱稱建議，角色唯一性由後端 UUID 決定。
 function randomName() {
   name.value = pick(['漂浮的','愛睏的','月光下的','發光的','悠哉的','迷路的','好奇的']) +
     pick(['水獺','小幽靈','海豹','雲朵','星星','小行星','白鯨','貓頭鷹'])
 }
+// 略過純空白名稱，並在建立期間阻擋重複送出。
 async function enter() {
   if (!name.value.trim() || busy.value) return
   busy.value = true

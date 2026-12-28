@@ -1,5 +1,6 @@
 import { ref, computed, Ref } from "vue";
 
+// 舊版模組，現行頁面未引用。舊版先顯示本地訊息再透過原生 WebSocket 送出，現行 STOMP 流程等待廣播。
 export function useSendMessage(socket: Ref<any, any>, messageList: Ref<any[], any[]>) {
     const myMessage = ref('');
 

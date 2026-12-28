@@ -8,9 +8,7 @@ import org.springframework.data.mongodb.core.mapping.Document;
 import lombok.AllArgsConstructor;
 import lombok.NoArgsConstructor;
 
-/**
- * ChatRoom
- */
+/** 房間的基本資料。訊息以房間識別碼關聯，避免房間文件隨聊天紀錄持續增長。 */
 @Document(collection = "chat_rooms")
 @NoArgsConstructor
 @AllArgsConstructor
@@ -18,6 +16,7 @@ public class ChatRoom {
     @Id
     private String id;
     private String name;
+    // 建立房間時初始化，之後由發言流程更新，訂閱與閱讀不會續期。
     private LocalDateTime lastActiveAt;
 
     public String getId() {

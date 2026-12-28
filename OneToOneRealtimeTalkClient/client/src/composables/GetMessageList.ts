@@ -1,5 +1,6 @@
 import { Ref } from "vue";
 
+// 舊版模組，現行頁面未引用。讀取舊版巢狀紀錄並產生本地 ID，現行介面沿用伺服器的訊息 ID。
 export function useGetMessageList() {
     function addMessageList(messageList: Ref<any[], any[]>, messageBody: any, userId: string) {
         const message = messageBody.record.chartRecord;

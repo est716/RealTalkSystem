@@ -9,12 +9,14 @@ import org.springframework.test.web.servlet.MockMvc;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+/** 透過模擬 HTTP 請求，檢查前端路由與後端錯誤回應的界線。 */
 @SpringBootTest(properties = {"chat.cleanup.enabled=false", "chat.schema.enabled=false"})
 @AutoConfigureMockMvc
-class FrontendControllerTest {
+class SpaRouteControllerTest {
     @Autowired
     private MockMvc mvc;
 
+    /** 驗證直接開啟 Vue 路徑會轉送至入口，遺失資源與未授權請求則保留原狀態碼。 */
     @Test
     void browserRoutesUseTheSameEntryPoint() throws Exception {
         for (String route : new String[]{"/", "/startPage", "/welcomePage", "/recent", "/chatRoom/example"}) {
