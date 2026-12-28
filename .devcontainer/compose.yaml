@@ -1,0 +1,24 @@
+services:
+  app:
+    image: mcr.microsoft.com/devcontainers/java:1-21-bookworm
+    command: sleep infinity
+    volumes:
+      - ..:/workspaces/RealTalkSystem:cached
+    network_mode: service:mongo
+    depends_on:
+      mongo:
+        condition: service_healthy
+    environment:
+      SPRING_DATA_MONGODB_URI: mongodb://127.0.0.1:27017/realtalk_codespaces
+  mongo:
+    image: mongo:8.0.12
+    command: ["mongod", "--bind_ip", "127.0.0.1"]
+    volumes:
+      - chat-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.adminCommand({ping:1}).ok === 1 ? 0 : 1)"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+volumes:
+  chat-data:
