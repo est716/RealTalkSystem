@@ -1,16 +1,19 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
 const router = createRouter({
-  history: createWebHistory(import.meta.env.BASE_URL),
+  history: createWebHistory(),
   routes: [
     {
       path: '/',
-      redirect: '/welcomePage'
+      redirect: '/startPage'
     },
     {
       path: '/welcomePage',
       name: 'WelcomePage',
-      component: () => import('../WelComePage.vue')
+      redirect: '/startPage'
+    },
+    {
+      path: '/recent', name: 'Recent', component: () => import('../StartPage.vue')
     },
     {
       path: '/startPage',
@@ -18,7 +21,7 @@ const router = createRouter({
       component: () => import('../StartPage.vue')
     },
     {
-      path: '/chatRoom/:roomId?',
+      path: '/chatRoom/:roomId',
       name: 'ChatRoom',
       component: () => import('../RoomPage.vue')
     }

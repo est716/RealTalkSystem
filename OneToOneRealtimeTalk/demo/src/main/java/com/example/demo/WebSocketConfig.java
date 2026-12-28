@@ -12,6 +12,16 @@ import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerCo
 @Configuration
 @EnableWebSocketMessageBroker // 僅使用websocket連線會到這裡
 public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
+    private final RoleAccess access;
+
+    public WebSocketConfig(RoleAccess access) {
+        this.access = access;
+    }
+
+    @Override
+    public void configureClientInboundChannel(org.springframework.messaging.simp.config.ChannelRegistration registration) {
+        registration.interceptors(access);
+    }
 
     @Override
     public void configureMessageBroker(@NonNull MessageBrokerRegistry config) {

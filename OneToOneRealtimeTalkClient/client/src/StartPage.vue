@@ -1,56 +1,132 @@
-<template>
-  <div class="container">
-    <div class="card">
-      <h1>匿名加入聊天室</h1>
-      <input type="button" value="加入聊天室" class="join-button" @click="joinChatRoom"/>
-    </div>
-  </div>
-</template>
 <script setup>
-    import { useRouter } from 'vue-router'
+import { computed, ref, onMounted, onUnmounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { Clock3, Compass, Plus, RefreshCw, Search, History, ChevronRight, X, MessagesSquare } from '@lucide/vue'
+import { api } from './session'
+import { recentRooms } from './recent'
 
-    const router = useRouter()
+const recent = useRoute().name === 'Recent'
+const router = useRouter()
+const rooms = ref(null)
+const name = ref('')
+const error = ref('')
+const busy = ref(false)
+let timer
+let request = 0
 
-    function joinChatRoom() {
-        router.push({ name: 'ChatRoom' })
-    }
+async function refresh() {
+  const version = ++request
+  try {
+    const list = await api.get('getRoomList')
+    now.value = Date.now()
+    if (version !== request) return
+    const history = recentRooms(list)
+    rooms.value = recent ? history : list
+    error.value = ''
+  } catch {
+    if (version === request) error.value = '無法更新清單，請稍後重試。'
+  }
+}
+
+async function create() {
+  busy.value = true
+  try {
+    const room = await api.post('createRoom', { roomName: name.value })
+    router.push('/chatRoom/' + room.id)
+  } catch { error.value = '建立失敗，請重試。' }
+  finally { busy.value = false }
+}
+
+onMounted(() => {
+  refresh()
+  timer = setInterval(refresh, 30000)
+  window.addEventListener('focus', refresh)
+})
+onUnmounted(() => {
+  request++
+  clearInterval(timer)
+  window.removeEventListener('focus', refresh)
+})
+const query = ref('')
+const dialog = ref()
+const now = ref(Date.now())
+const visible = computed(() => {
+  const matches = (rooms.value || []).filter(room => room.name?.toLowerCase().includes(query.value.trim().toLowerCase()))
+  return recent ? matches : matches.sort((a,b) => b.lastActiveAt.localeCompare(a.lastActiveAt))
+})
+function lastActive(time) {
+  const minutes = Math.floor((now.value - Date.parse(time))/60000)
+  if (minutes < 1) return '剛剛活躍'
+  return (minutes < 60 ? minutes + ' 分鐘' : Math.floor(minutes/60) + ' 小時') + '前活躍'
+}
 </script>
+<template>
+  <main class="panel">
+    <div class="row">
+      <h1>聊天室大廳</h1>
+      <button class="primary" @click="dialog.showModal()"><Plus/>建立聊天室</button>
+    </div>
+    <p>連續 24 小時沒有新訊息，房間和聊天紀錄就會消失。</p>
+    <nav>
+      <RouterLink to="/startPage"><Compass/>所有聊天室</RouterLink>
+      <RouterLink to="/recent"><History/>近期加入</RouterLink>
+      <button title="重新整理" aria-label="重新整理" @click="refresh"><RefreshCw/></button>
+    </nav>
+    <div class="field"><Search/><input type="search" aria-label="搜尋聊天室" v-model="query" placeholder="搜尋聊天室名稱"></div>
+    <p v-if="error && !dialog?.open" role="alert">{{ error }}</p>
+    <p v-else-if="!rooms">載入中…</p>
+    <section v-else-if="!visible.length">
+      <img src="/world.svg" width="132" alt="">
+      <h3>{{ query ? '找不到符合的聊天室' : recent ? '還沒有近期加入的聊天室' : '邀請大家聊點什麼吧！' }}</h3>
+      <p>{{query ? '試試其他關鍵字' : recent ? '離開聊天室後，你可以在這裡找到它。' : '目前沒有聊天室，建立第一個話題吧。'}}</p>
+    </section>
+    <RouterLink class="room" v-for="room in visible" :key="room.id" :to="'/chatRoom/' + room.id">
+      <b><MessagesSquare/></b>
+      <div>{{room.name}}<small><Clock3 :size="14"/> {{lastActive(room.lastActiveAt)}} · #{{room.id.slice(0,5)}}</small></div>
+      <span>加入 <ChevronRight/></span>
+    </RouterLink>
+    <dialog ref="dialog" @close="name='';error=''">
+      <button class="close" aria-label="關閉" @click="dialog.close()"><X/></button>
+      <h2>建立聊天室</h2>
+      <p>房間對所有人開放，建立者無法手動刪除。</p>
+      <form @submit.prevent="create">
+        <label for="room">聊天室名稱</label>
+        <div class="field"><input id="room" autofocus maxlength="40" v-model.trim="name" required placeholder="例如：今天的小確幸"></div>
+        <p v-if="error" role="alert">{{error}}</p>
+        <button class="primary" :disabled="busy || !name">建立並加入</button>
+      </form>
+    </dialog>
+  </main>
+</template>
 <style scoped>
-.container {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  height: 100vh;
-  background: linear-gradient(135deg, #f0f4f8, #d9e2ec);
-  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+.row{justify-content:space-between;margin-bottom:14px}
+h1{margin:0}
+nav{margin:24px 0;border-bottom:1px solid var(--line);gap:24px;color:var(--muted)}
+nav a,.room span,.room small,.room b{display:flex;align-items:center;gap:6px}
+nav a{padding:14px 0;border-bottom:3px solid transparent;font-weight:600}
+nav .router-link-active{border-color:var(--purple)}
+nav button,.room span{margin-left:auto}
+.room{padding:18px 8px;gap:16px;border-bottom:1px solid var(--line);font-weight:bold}
+.room b{background:#eeeaff;color:#7555cb;border-radius:16px;padding:14px}
+.room:nth-of-type(even) b{background:#fff0db;color:#aa6421}
+.room div{overflow-wrap:anywhere}
+.room span{color:var(--purple);font-size:14px;flex:none}
+.room small{margin-top:4px}
+.room small svg{width:14px}
+section{text-align:center;padding:26px 0}
+h3{margin:10px 0}
+form button{width:100%;margin-top:20px}
+@media(max-width:580px){
+nav{gap:10px;font-size:14px}
+h1{font-size:21px}
+.primary{font-size:14px;padding:8px;min-height:40px}
+.room{gap:8px;padding:14px 0}
+.room b{padding:9px}
+.room small{font-size:11px}
 }
 
-.card {
-  background-color: white;
-  padding: 2rem 3rem;
-  border-radius: 16px;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.1);
-  text-align: center;
-}
-
-h1 {
-  margin-bottom: 1.5rem;
-  color: #334e68;
-  font-size: 1.8rem;
-}
-
-.join-button {
-  padding: 0.75rem 2rem;
-  font-size: 1rem;
-  border: none;
-  border-radius: 12px;
-  background-color: #486581;
-  color: white;
-  cursor: pointer;
-  transition: background-color 0.3s ease;
-}
-
-.join-button:hover {
-  background-color: #243b53;
+@media(max-width:360px){
+  .row{flex-wrap:wrap}
+  nav{gap:6px}
 }
 </style>

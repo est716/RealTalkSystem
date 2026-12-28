@@ -1,174 +1,132 @@
-<template>
-  <div class="chat-container">
-    <!-- Room Title -->
-    <div class="chat-header">
-      <h2>Room Name</h2>
-    </div>
+<script setup>
+import { ref, watch, onBeforeUnmount, nextTick } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { LogOut, Send, ArrowDown, MessagesSquare } from '@lucide/vue'
+import { api, connected, role, subscribe, send } from './session'
+import { remember, forget } from './recent'
 
-    <!-- Chat Messages -->
-    <div class="chat-messages">
-      <div v-for="msg in messageList" :key="msg.id" :class="['chat-message', msg.isMe ? 'me' : 'other']">
-        {{ msg.text }}
-      </div>
-    </div>
+const id = useRoute().params.roomId
+const router = useRouter()
+const messages = ref([])
+const draft = ref('')
+const error = ref('')
+const ready = ref(false)
+const title = ref('聊天室')
+const log = ref()
+const unread = ref(false)
+let joined = false
 
-    <!-- Input Area -->
-    <div class="chat-input">
-      <input v-model="messageModel" type="text" placeholder="輸入訊息..." @keyup.enter="sendMessage(roomId, userId)"/>
-      <button @click="sendMessage(roomId, userId)">送出</button>
-    </div>
-  </div>
-</template>
+async function bottom() {
+  await nextTick()
+  if (log.value) log.value.scrollTop = log.value.scrollHeight
+  unread.value = false
+}
 
-<script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue';
-import { useSendMessage } from '@/composables/SendMessage';
-import { useGetMessageList } from '@/composables/GetMessageList';
-import { useGetServiceResponse } from '@/composables/GetServiceResponse';
-import { useGetEnterRoomResponse } from '@/composables/GetEnterRoomResponse';
-import { useGetMessageBodyResponse } from '@/composables/GetMessageBodyResponse';
-const userId = crypto.randomUUID();
-const roomId = ref('');
-const messageList = ref<Array<{ id: string; text: string; isMe: boolean }>>([]);
-const socket = ref<WebSocket | null>(null);
-const { messageModel, sendMessage } = useSendMessage(socket, messageList);
-const { addMessageList } = useGetMessageList();
-const { getServiceResponse } = useGetServiceResponse();
-const { getEnterRoomResponse } = useGetEnterRoomResponse();
-const { getMessageBodyResponse } = useGetMessageBodyResponse();
-onMounted(async () => {
-  // Get server response
-  const serviceResponse = await getServiceResponse();
-  if (serviceResponse === null) {
-    alert("伺服器異常，請稍後再試");
-    return;
-  }
-  // Get enter room response
-  const enterRoomStatusObj = await getEnterRoomResponse(userId);
-  if (enterRoomStatusObj === null) {
-    alert("進入房間失敗，請稍後再試");
-    return;
-  }
+function receive(message) {
+  const box = log.value
+  const near = !box || box.scrollHeight - box.clientHeight - box.scrollTop < 80
+  messages.value.push(message)
+  if (near || message.senderId === role.value.uuid) bottom()
+  else unread.value = true
+}
 
-  // Get message body response
-  roomId.value = enterRoomStatusObj.roomId;
-  const messageBodyJsonObj = await getMessageBodyResponse(roomId.value);
-  addMessageList(messageList, messageBodyJsonObj, userId);
+function expired() {
+  joined = false
+  forget(id)
+  router.replace('/recent')
+}
 
-  socket.value = new WebSocket('ws://localhost:8080/socket');
-  socket.value.onopen = () => {
-    console.log('WebSocket 已連線');
-  };
-
-  socket.value.onerror = (err) => {
-    console.error('WebSocket 連線失敗', err);
-  };
-
-  socket.value.onmessage = (event) => {
-    const receivedData = event.data;
-    const parsedData = JSON.parse(receivedData);
-    if (parsedData.userId !== userId) {
-      messageList.value.push({ id: crypto.randomUUID(), text: parsedData.context, isMe: false });
+watch(connected, async (online, _, cleanup) => {
+  ready.value = false
+  if (!online) return
+  if (!/^[0-9a-f-]{36}$/.test(id)) return expired()
+  let cancelled = false
+  const unsubscribe = subscribe(id, receive)
+  async function checkRoom() {
+    try {
+      const rooms = await api.get('getRoomList')
+      if (cancelled) return
+      const room = rooms.find(room => room.id === id)
+      if (!room) return expired()
+      title.value = room.name
+    } catch {
+      if (!cancelled) error.value = '暫時無法確認房間狀態'
+      return
     }
-  };
-
-})
+    error.value = ''
+  }
+  const timer = setInterval(checkRoom, 30000)
+  cleanup(() => {
+    cancelled = true
+    clearInterval(timer)
+    unsubscribe()
+  })
+  try {
+    const history = await api.get('getChatRoomRecord/' + id)
+    if (cancelled) return
+    const unique = new Map([...messages.value, ...history].map(msg => [msg.id, msg]))
+    messages.value = [...unique.values()].sort((a,b) => a.timestamp.localeCompare(b.timestamp) || a.id.localeCompare(b.id))
+    joined = ready.value = true
+    bottom()
+    checkRoom()
+  } catch (e) {
+    if (cancelled) return
+    if (e.response?.status === 404) expired()
+    else error.value = '無法載入聊天室，請重新整理。'
+  }
+}, { immediate: true })
 
 onBeforeUnmount(() => {
-  if (socket.value && socket.value.readyState === WebSocket.OPEN) {
-    socket.value.close(1000, 'Client closed the connection');
-  }
-});
+  if (joined) remember(id)
+})
 
-window.addEventListener('beforeunload', () => {
-  if (socket.value && socket.value.readyState === WebSocket.OPEN) {
-    socket.value.close(1000, 'Client closed the connection');
-  }
-});
+function submit() {
+  if (!draft.value.trim() || !ready.value) return
+  try {
+    send(id, draft.value.trim())
+    draft.value = ''
+  } catch { error.value = '傳送失敗，請稍後再試。' }
+}
 </script>
-
+<template>
+  <main class="panel chat">
+    <header class="row">
+      <MessagesSquare/>
+      <h2>{{title}}</h2>
+      <RouterLink to="/recent"><LogOut/>離開聊天室</RouterLink>
+    </header>
+    <p v-if="error" role="alert">{{error}}</p>
+    <p v-else-if="!ready">連線中…</p>
+    <section role="log" ref="log" aria-label="聊天訊息" @scroll="unread = unread && log.scrollHeight-log.clientHeight-log.scrollTop > 40">
+      <p v-if="!messages.length && ready"><img src="/world.svg" width="142" alt="">和大家打聲招呼吧！</p>
+      <article v-for="msg in messages" :key="msg.id" :class="{mine: msg.senderId === role.uuid}">
+        <small>{{msg.senderName}} · #{{msg.senderId?.slice(0,5)}}　{{msg.timestamp?.slice(11,16)}}</small>
+        <div>{{msg.content}}</div>
+      </article>
+    </section>
+    <button v-if="unread" class="jump" @click="bottom"><ArrowDown/>新訊息</button>
+    <form class="field" @submit.prevent="submit">
+      <input v-model="draft" maxlength="2000" aria-label="輸入訊息" placeholder="輸入訊息…" autocomplete="off">
+      <button class="primary" aria-label="送出" :disabled="!ready || !draft.trim()"><Send/></button>
+    </form>
+  </main>
+</template>
 <style scoped>
-.chat-container {
-  display: flex;
-  flex-direction: column;
-  height: 100vh;
-  background-color: #f4f6f8;
-  font-family: Arial, sans-serif;
-}
-
-/* Header 標題區 */
-.chat-header {
-  background-color: #a7b4fd;
-  color: white;
-  padding: 1rem;
-  text-align: center;
-  font-size: 1.5rem;
-  font-weight: bold;
-}
-
-/* 訊息區塊 */
-.chat-messages {
-  flex: 1;
-  padding: 1rem;
-  overflow-y: auto;
-  background-color: #ffffff;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-/* 共通訊息樣式 */
-.chat-message {
-  max-width: 70%;
-  padding: 0.5rem 1rem;
-  border-radius: 16px;
-  word-break: break-word;
-}
-
-/* 我的訊息：靠右 + 藍色 */
-.chat-message.me {
-  align-self: flex-end;
-  background-color: #d2e3fc;
-  color: #0b3d91;
-  border-top-right-radius: 0;
-}
-
-/* 別人的訊息：靠左 + 灰色 */
-.chat-message.other {
-  align-self: flex-start;
-  background-color: #e0e0e0;
-  color: #333;
-  border-top-left-radius: 0;
-}
-
-/* 輸入區塊 */
-.chat-input {
-  display: flex;
-  padding: 1rem;
-  background-color: #fafafa;
-  gap: 0.5rem;
-  border-top: 1px solid #ccc;
-}
-
-.chat-input input[type="text"] {
-  flex: 1;
-  padding: 0.5rem 1rem;
-  border-radius: 20px;
-  border: 1px solid #ccc;
-  font-size: 1rem;
-}
-
-.chat-input button {
-  padding: 0.5rem 1rem;
-  background-color: #3f51b5;
-  color: white;
-  border: none;
-  border-radius: 20px;
-  cursor: pointer;
-  transition: background-color 0.3s ease;
-}
-
-.chat-input button:hover {
-  background-color: #303f9f;
-}
+.chat{height:calc(100dvh - 126px);margin:0 auto;padding:0;display:flex;flex-direction:column;overflow:hidden;position:relative}
+header{border-bottom:1px solid var(--line);padding:20px 24px;color:var(--purple)}
+h2{font-size:20px;margin:0;color:#30284c;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+a{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:14px;flex:none}
+section{overflow:auto;flex:1;padding:16px 24px;background:#fcfbff}
+p{text-align:center;padding:10px}
+section p{margin-top:8vh}
+img{display:block;margin:0 auto 16px}
+article{display:flex;flex-direction:column;align-items:start;margin:12px 0;gap:5px;overflow-wrap:anywhere}
+article div{background:#edeafa;padding:10px 16px;border-radius:4px 17px 17px;max-width:80%;white-space:pre-wrap}
+.mine{align-items:end}
+.mine div,.field .primary{background:var(--purple);color:white}
+.mine div{border-radius:17px 4px 17px 17px}
+.jump{position:absolute;bottom:92px;align-self:center;background:white;box-shadow:0 3px 15px #30284c22}
+form{margin:14px}
+.field .primary{min-height:40px;padding:10px 14px}
+@media(max-width:600px){.chat{height:calc(100dvh - 78px)}section,header{padding:14px}form{margin:8px}}
 </style>

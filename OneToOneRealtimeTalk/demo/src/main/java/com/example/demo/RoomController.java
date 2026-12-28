@@ -42,14 +42,4 @@ public class RoomController {
     public ResponseEntity<List<ChatMessage>> getChatRoomRecord(@PathVariable String roomId) {
         return ResponseEntity.ok(chatRoomService.getChatRoomRecord(roomId));
     }
-    
-    protected record DeleteRoomRequest(String roomId) {}
-
-    @PostMapping("/deleteRoom")
-    public String postMethodName(@RequestBody DeleteRoomRequest request) {
-        chatRoomService.deleteRoom(request.roomId());
-        return "Room deleted successfully";
-    }
-    
-
 }

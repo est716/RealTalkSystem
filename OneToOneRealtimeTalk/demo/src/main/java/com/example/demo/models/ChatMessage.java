@@ -9,7 +9,6 @@ import org.springframework.data.mongodb.core.mapping.Document;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
-import lombok.Getter;
 
 /**
  * ChatMessage
@@ -41,8 +40,4 @@ public record ChatMessage(
         this.timestamp = timestamp;
     }
     
-
-    public ChatMessage withRoomAndTimestamp(String roomId, LocalDateTime timestamp) {
-        return new ChatMessage(this.id, this.senderId, this.senderName, roomId, this.content, timestamp);
-    }
 }

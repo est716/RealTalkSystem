@@ -1,69 +1,87 @@
 package com.example.demo;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.UUID;
+import java.util.stream.Stream;
 
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
-import org.springframework.data.mongodb.core.query.Criteria;
-import org.springframework.data.mongodb.core.query.Query;
-import org.springframework.data.mongodb.core.query.Update;
+import org.springframework.data.mongodb.core.query.*;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.example.demo.models.ChatMessage;
 import com.example.demo.models.ChatRoom;
+import com.example.demo.models.User;
+import lombok.RequiredArgsConstructor;
 
 @Service
+@RequiredArgsConstructor
 public class ChatRoomService {
-    private final MongoTemplate mongoTemplate;
-    private final ConcurrentHashMap<String, Long> lastUpdatedMap = new ConcurrentHashMap<>();
-    public ChatRoomService(MongoTemplate mongoTemplate) {
-        this.mongoTemplate = mongoTemplate;
+    private final MongoTemplate mongo;
+    private final Clock clock;
+    // Serialize writes and cleanup for the same room in this single-instance server.
+    private final Object[] locks = Stream.generate(Object::new).limit(128).toArray(Object[]::new);
+
+    private Object lock(String id) {
+        return locks[Math.floorMod(id.hashCode(), locks.length)];
     }
 
-    /**
-     * 更新房間的最後活躍時間
-     * @param roomId String
-     */
-    public void touchRoomLastActive(String roomId) {
-        long currentTime = System.currentTimeMillis();
-        long lastUpdatedTime = lastUpdatedMap.getOrDefault(roomId, 0L);
+    private LocalDateTime cutoff() {
+        return LocalDateTime.ofInstant(clock.instant().minusSeconds(86400), clock.getZone());
+    }
 
-        if (currentTime - lastUpdatedTime > 10000) {
-            lastUpdatedMap.put(roomId, currentTime);
-            Query query = new Query(Criteria.where("id").is(roomId));
-            Update update = new Update().set("lastActiveAt", LocalDateTime.now());
-            mongoTemplate.updateFirst(query, update, ChatRoom.class, "chat_rooms");
-        }
+    private Query activeRooms() {
+        return Query.query(Criteria.where("lastActiveAt").gte(cutoff()));
+    }
+
+    private Query requireRoom(String id) {
+        Query query = activeRooms().addCriteria(Criteria.where("id").is(id));
+        if (!mongo.exists(query, ChatRoom.class)) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        return query;
     }
 
     public List<ChatRoom> getRoomList() {
-        return mongoTemplate.findAll(ChatRoom.class, "chat_rooms");
+        return mongo.find(activeRooms(), ChatRoom.class);
     }
 
-
     public ChatRoom createRoom(String roomName) {
-        ChatRoom chatRoom = new ChatRoom(java.util.UUID.randomUUID().toString(), roomName, LocalDateTime.now());
-        return mongoTemplate.save(chatRoom);
+        return mongo.insert(new ChatRoom(UUID.randomUUID().toString(), roomName, LocalDateTime.now(clock)));
     }
 
     public List<ChatMessage> getChatRoomRecord(String roomId) {
-        // 確保按照 timestamp 降序排列，並且在 timestamp 相同的情況下，按照 id 降序排列
+        requireRoom(roomId);
         Sort sort = Sort.by(Sort.Order.desc("timestamp"), Sort.Order.desc("id"));
-        // 查詢指定房間的聊天記錄，限制返回最新的 50 條消息
-        Query query = new Query(Criteria.where("roomId").is(roomId));
-        query.with(sort);
-        query.limit(50);
-        return mongoTemplate.find(query, ChatMessage.class, "chat_messages_" + roomId);
+        Query query = Query.query(Criteria.where("roomId").is(roomId)).with(sort).limit(50);
+        return mongo.find(query, ChatMessage.class, "chat_messages_" + roomId);
     }
 
-    public void deleteRoom(String roomId) {
-        // 刪除房間
-        Query roomQuery = new Query(Criteria.where("id").is(roomId));
-        mongoTemplate.remove(roomQuery, ChatRoom.class, "chat_rooms");
+    public ChatMessage post(String id, User sender, String content) {
+        if (content == null || content.isBlank()) throw new IllegalArgumentException("Empty message");
+        synchronized (lock(id)) {
+            Query room = requireRoom(id);
+            LocalDateTime now = LocalDateTime.now(clock);
+            ChatMessage message = new ChatMessage(null, sender.uuid(), sender.name(), id, content, now);
+            ChatMessage saved = mongo.insert(message, "chat_messages_" + id);
+            mongo.updateFirst(room, Update.update("lastActiveAt", now), ChatRoom.class);
+            return saved;
+        }
+    }
 
-        // 刪除該房間的聊天記錄
-        mongoTemplate.dropCollection("chat_messages_" + roomId);  
+    void removeExpired() {
+        Query expired = Query.query(Criteria.where("lastActiveAt").lt(cutoff()));
+        for (ChatRoom room : mongo.find(expired, ChatRoom.class)) {
+            String id = room.getId();
+            synchronized (lock(id)) {
+                Query stale = Query.query(Criteria.where("id").is(id).and("lastActiveAt").lt(cutoff()));
+                if (!mongo.exists(stale, ChatRoom.class)) continue;
+                // Keep the room until its history is gone so cleanup can retry on failure.
+                mongo.dropCollection("chat_messages_" + id);
+                mongo.remove(stale, ChatRoom.class);
+            }
+        }
     }
 }

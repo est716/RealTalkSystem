@@ -1,107 +1,35 @@
+<script setup>
+import { ref } from 'vue'
+import { ArrowRight, Dices, ShieldCheck, Sparkles, UserRound } from '@lucide/vue'
+import { createRole } from './session'
+const name = ref('')
+const busy = ref(false)
+const error = ref(false)
+const pick = items => items[Math.floor(Math.random()*items.length)]
+function randomName() {
+  name.value = pick(['漂浮的','愛睏的','月光下的','發光的','悠哉的','迷路的','好奇的']) +
+    pick(['水獺','小幽靈','海豹','雲朵','星星','小行星','白鯨','貓頭鷹'])
+}
+async function enter() {
+  if (!name.value.trim() || busy.value) return
+  busy.value = true
+  try { await createRole(name.value.trim()) }
+  catch { error.value = true }
+  finally { busy.value = false }
+}
+</script>
 <template>
-    <div class="container">
-        <div class="card">
-            <div class="welcome-page">
-                <h1>微</h1>
-                <h1>觀</h1>
-                <h1>世</h1>
-                <h1>界</h1>
-                <h1>！</h1>
-            </div>
-        </div>
-    </div>
+  <main class="welcome">
+    <img class="world" src="/world.svg" alt="戴著耳機的小幽靈和夥伴坐在星球上聊天">
+    <form class="entry" @submit.prevent="enter">
+      <strong class="tag"><Sparkles :size="17"/> 匿名聊天室</strong>
+      <h1>今天，你想當誰<span>？</span></h1>
+      <p>取個暱稱，和陌生人聊聊生活裡的小事。</p>
+      <label for="name">角色暱稱 <small>{{ name.length }} / 20</small></label>
+      <div class="field"><UserRound/><input id="name" v-model="name" maxlength="20" autocomplete="off" placeholder="輸入你的暱稱"><button type="button" title="隨機暱稱" aria-label="隨機暱稱" @click="randomName"><Dices/></button></div>
+      <p v-if="error" role="alert">連線失敗，請稍後再試。</p>
+      <button class="primary" :disabled="busy || !name.trim()">{{busy?'正在進入…':'進入大廳'}} <ArrowRight :size="20"/></button>
+      <small class="note"><ShieldCheck :size="17"/>不需註冊，關閉分頁後角色即消失</small>
+    </form>
+  </main>
 </template>
-
-<style scoped>
-/* --- 容器與配色基礎 --- */
-.container {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    height: 100vh;
-    /* 保持您提供的背景樣式 */
-    background: linear-gradient(135deg, #f0f4f8, #d9e2ec);
-    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-}
-
-.card {
-    background-color: white;
-    padding: 3.5rem 4rem;
-    /* 增加 padding 讓文字有足夠的空間傾斜 */
-    border-radius: 16px;
-    box-shadow: 0 8px 25px rgba(0, 0, 0, 0.12);
-    text-align: center;
-}
-
-/* --- 文字排版：水平且平均分布 (Flexbox) --- */
-.welcome-page {
-    display: flex;
-    flex-direction: row;
-    align-items: top;
-    justify-content: space-between;
-    width: 500px;
-    /* 增加寬度以拉長弧度，使傾斜效果更自然 */
-    height: 80px;
-}
-
-h1 {
-    margin: 0;
-    padding: 0 5px;
-    color: #334e68;
-    font-size: 3rem;
-    font-weight: 800;
-    line-height: 1;
-    text-shadow: 2px 2px 3px rgba(0, 0, 0, 0.1);
-
-    /* 設置 transform 的原點在文字的底部中心，確保旋轉時不會亂跑 */
-    transform-origin: bottom center;
-}
-
-/* --- 實現弧度 + 傾斜 (∩型) --- */
-
-/* 微 (最左側，最低點) */
-.welcome-page h1:nth-child(1) {
-    /* 垂直位移 (弧線) */
-    transform: translateY(5px)
-        /* 旋轉 (傾斜，向右傾斜 10 度) */
-        rotate(-10deg);
-    font-size: 3.3rem;
-}
-
-/* 觀 (次左側，次高點) */
-.welcome-page h1:nth-child(2) {
-    /* 垂直位移 (弧線) */
-    transform: translateY(-30px)
-        /* 旋轉 (傾斜，向右傾斜 5 度) */
-        rotate(-5deg);
-    font-size: 3.3rem;
-}
-
-/* 世 (中間，最高點，基準線拉高) */
-.welcome-page h1:nth-child(3) {
-    /* 垂直位移 (弧線) */
-    transform: translateY(-40px)
-        /* 旋轉 (不傾斜) */
-        rotate(0deg);
-    font-size: 3.3rem;
-}
-
-/* 界 (次右側，次高點) */
-.welcome-page h1:nth-child(4) {
-    /* 垂直位移 (弧線) */
-    transform: translateY(-30px)
-        /* 旋轉 (傾斜，向左傾斜 5 度) */
-        rotate(5deg);
-    font-size: 3.3rem;
-}
-
-/* ! (最右側，最低點) */
-.welcome-page h1:nth-child(5) {
-    /* 垂直位移 (弧線) */
-    transform: translateY(5px)
-        /* 旋轉 (傾斜，向左傾斜 10 度) */
-        rotate(10deg);
-    font-size: 4.3rem;
-    color: #486581;
-}
-</style>

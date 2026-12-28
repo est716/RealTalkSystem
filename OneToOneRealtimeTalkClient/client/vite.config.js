@@ -6,9 +6,10 @@ import vueDevTools from 'vite-plugin-vue-devtools'
 
 // https://vite.dev/config/
 export default defineConfig({
+  server: { proxy: { '/api': 'http://127.0.0.1:8080', '/chatroom': { target: 'ws://127.0.0.1:8080', ws: true } } },
   plugins: [
     vue(),
-    vueDevTools(),
+    process.env.VUE_DEVTOOLS === 'true' && vueDevTools(),
   ],
   resolve: {
     alias: {

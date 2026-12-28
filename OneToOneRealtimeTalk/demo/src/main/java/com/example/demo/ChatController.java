@@ -1,47 +1,23 @@
 package com.example.demo;
 
-import java.time.LocalDateTime;
-
-import org.springframework.data.mongodb.core.MongoTemplate;
-import org.springframework.messaging.handler.annotation.DestinationVariable;
-import org.springframework.messaging.handler.annotation.MessageMapping;
+import org.springframework.messaging.handler.annotation.*;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Controller;
-
-import com.example.demo.models.ChatMessage;
-
+import lombok.RequiredArgsConstructor;
 
 @Controller
+@RequiredArgsConstructor
 public class ChatController {
-    
-    private final MongoTemplate mongoTemplate;
-    private final ChatRoomService chatRoomService;
-    private final SimpMessagingTemplate messagingTemplate;
+    private final SimpMessagingTemplate broker;
+    private final ChatRoomService rooms;
+    private final RoleSessions roles;
 
-    ChatController(
-        MongoTemplate mongoTemplate,
-        ChatRoomService chatRoomService,
-        SimpMessagingTemplate messagingTemplate
-    ) {
-        this.mongoTemplate = mongoTemplate;
-        this.chatRoomService = chatRoomService;
-        this.messagingTemplate = messagingTemplate;
-    }
+    public record Incoming(String content) {}
 
-    /**
-     * 儲存時間戳記，並將訊息廣播給訂閱該房間的使用者
-     * @param roomId String
-     * @param message ChatMessage
-     */
     @MessageMapping("/chat/{roomId}")
-    public void sendMessage(@DestinationVariable String roomId, ChatMessage message){
-        System.out.println("====== 成功進入 Controller！收到房間: " + roomId + "，內容: " + message);
-        ChatMessage messageToSave = message.withRoomAndTimestamp(roomId, LocalDateTime.now());
-        chatRoomService.touchRoomLastActive(roomId);
-        if (messageToSave != null){
-            ChatMessage savedMessage = mongoTemplate.save(messageToSave, "chat_messages_" + roomId);
-            messagingTemplate.convertAndSend("/topic/" + roomId, savedMessage);
-        }
+    public void sendMessage(@DestinationVariable String roomId, @Header("simpSessionId") String session,
+                            Incoming message) {
+        var saved = rooms.post(roomId, roles.sender(session), message.content());
+        broker.convertAndSend("/topic/" + roomId, saved);
     }
-    
 }
