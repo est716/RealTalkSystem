@@ -12,10 +12,35 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** 使用獨立的本機 MongoDB 測試資料庫，驗證移轉、游標分頁、房間隔離與角色清理。 */
 class MessageHistoryIntegrationTest {
+    /** 模擬建立房間後立即查詢第一頁，空房必須回傳空陣列且沒有下一頁。 */
+    @Test
+    @EnabledIfEnvironmentVariable(named = "SPRING_DATA_MONGODB_URI", matches = "mongodb://127[.]0[.]0[.]1:27017/.*")
+    void newlyCreatedRoomReturnsEmptyFirstPage() throws Exception {
+        try (var client = MongoClients.create("mongodb://127.0.0.1:27017")) {
+            var db = client.getDatabase("test_" + UUID.randomUUID());
+            try {
+                var facade = new ChatDatabaseFacade(new MongoTemplate(client, db.getName()));
+                var service = new ChatRoomService(facade, Clock.systemDefaultZone());
+                var mvc = MockMvcBuilders.standaloneSetup(new RoomController(service)).build();
+                var room = service.createRoom("新聊天室");
+                mvc.perform(get("/api/rooms/{roomId}/messages", room.getId()))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.messages").isArray())
+                        .andExpect(jsonPath("$.messages").isEmpty())
+                        .andExpect(jsonPath("$.hasMore").value(false));
+            } finally {
+                db.drop();
+            }
+        }
+    }
+
     @Test
     @EnabledIfEnvironmentVariable(named = "SPRING_DATA_MONGODB_URI", matches = "mongodb://127[.]0[.]0[.]1:27017/.*")
     void legacyMigrationTiesBothDirectionsAndRoomIsolation() {
