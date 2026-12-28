@@ -7,6 +7,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.springframework.context.event.EventListener;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.stereotype.Component;
+import org.springframework.web.socket.messaging.SessionConnectedEvent;
 import org.springframework.web.socket.messaging.SessionDisconnectEvent;
 import org.springframework.web.socket.messaging.SessionSubscribeEvent;
 import org.springframework.web.socket.messaging.SessionUnsubscribeEvent;
@@ -30,7 +31,13 @@ public class RoomUserCounter {
      * @param event
      */
     @EventListener 
+    public void handleConnected(SessionConnectedEvent event){ 
+        System.out.println("WebSocket 連線成功");
+    }
+
+    @EventListener 
     public void handleSubscribe(SessionSubscribeEvent event){
+        System.out.println("WebSocket 訂閱成功");
         StompHeaderAccessor headerAccessor = StompHeaderAccessor.wrap(event.getMessage());
         String destination = headerAccessor.getDestination();
         String subId = headerAccessor.getSubscriptionId();
