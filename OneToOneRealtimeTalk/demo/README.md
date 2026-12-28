@@ -23,3 +23,18 @@
 ```bash
 SPRING_DATA_MONGODB_URI=mongodb://127.0.0.1:27017/realtalk_test bash gradlew test
 ```
+
+## 將新版網頁打包進 Spring Boot
+
+從儲存庫根目錄執行下列步驟。前端更新時先重新產生靜態檔，並將後端的 `src/main/resources/static/dist/` 變更一起提交。這個目錄只放建置產物，`build:server` 會清空目錄後重新輸出。
+
+```bash
+cd OneToOneRealtimeTalkClient/client
+npm ci
+npm run build:server
+cd ../../OneToOneRealtimeTalk/demo
+bash gradlew clean build
+java -jar build/libs/demo-0.0.1-SNAPSHOT.jar
+```
+
+MongoDB 須先啟動。啟動後由同一個 Spring Boot 服務提供網頁、API 和 STOMP，不需要另外啟動 Vite。重新打包前請先停止使用同一路徑 JAR 的程序，或將 JAR 複製到獨立位置後再執行。

@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 560">
+<defs>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#b4a4fd"/><stop offset=".62" stop-color="#ebd6ff"/><stop offset="1" stop-color="#ffe6c8"/></linearGradient>
+ <linearGradient id="hill" x2=".3" y2="1"><stop stop-color="#aa93f8"/><stop offset="1" stop-color="#7254c9"/></linearGradient>
+ <radialGradient id="body" cx=".43" cy=".25" r=".78"><stop stop-color="white"/><stop offset=".71" stop-color="#fffafa"/><stop offset="1" stop-color="#dfd9ff"/></radialGradient>
+ <linearGradient id="sun" x2=".3" y2=".9"><stop stop-color="#fff3ad"/><stop offset="1" stop-color="#ffad77"/></linearGradient>
+ <clipPath id="clip"><circle cx="280" cy="280" r="245"/></clipPath>
+ <path id="spark" d="M0-15Q2-2 12 0Q2 2 0 15Q-2 2-12 0Q-2-2 0-15"/>
+ <g id="eyes" fill="#372d58"><ellipse cx="-26" rx="5" ry="8"/><ellipse cx="26" rx="5" ry="8"/><path d="M-7 6q7 10 14 0" stroke="#372d58" fill="none" stroke-width="3.6" stroke-linecap="round"/><g fill="#ffa6b3" opacity=".75"><ellipse cx="-41" cy="10" rx="11" ry="6"/><ellipse cx="41" cy="10" rx="11" ry="6"/></g></g>
+ <g id="plant" fill="#6550b4"><ellipse rx="10" ry="34" transform="rotate(-24)"/><ellipse rx="9" ry="23" transform="translate(13 4) rotate(24)"/><ellipse rx="8" ry="22" transform="translate(-20 7) rotate(-52)"/></g>
+ <filter id="grain"><feTurbulence baseFrequency=".66" numOctaves="3" stitchTiles="stitch"/></filter>
+</defs>
+<g clip-path="url(#clip)">
+<path fill="url(#sky)" d="M0 0h560v560H0z"/>
+<g fill="white" opacity=".72"><path d="M-5 241q47-53 83-34c18-53 77-31 82 2q36-2 49 32zM352 289q10-35 49-30c16-54 77-56 94-17q35-13 61 34v13z"/><circle cx="284" cy="101" r="3"/><circle cx="424" cy="147" r="3"/><circle cx="178" cy="162" r="4"/><circle cx="85" cy="277" r="3"/><use href="#spark" x="222" y="118"/><use href="#spark" x="456" y="198"/><use href="#spark" x="127" y="273"/></g>
+<path fill="#c1aff9" d="M0 297Q118 252 298 405Q457 261 560 310V560H0Z"/>
+<path fill="#a58ee8" d="M0 406Q94 272 323 426Q489 305 560 359V560H0Z"/>
+<path fill="url(#hill)" d="M0 485Q307 299 560 455V560H0Z"/>
+<use href="#plant" x="101" y="403"/><use href="#plant" x="466" y="411"/>
+<ellipse cx="273" cy="418" rx="149" ry="15" fill="#6841b5" opacity=".34"/>
+<g transform="translate(220 306) rotate(-7)">
+<path fill="url(#body)" d="M-91 6C-84-128 78-130 89 3Q90 55 105 76Q114 112 78 108Q49 88 28 110Q3 130-20 111Q-41 95-63 111Q-117 129-103 83Z"/>
+<use href="#eyes" transform="translate(13 9) scale(1.22)"/>
+<path d="M-92 7C-97-138 95-143 91 7" fill="none" stroke="#513a90" stroke-width="15"/>
+<path d="M-92-9C-77-133 82-129 91-8" fill="none" stroke="#8868eb" stroke-width="11"/>
+<g fill="#6746c5"><rect x="-112" y="-16" width="36" height="69" rx="17"/><rect x="77" y="-16" width="30" height="69" rx="15"/></g>
+<rect x="-114" y="-10" width="23" height="55" rx="12" fill="#a18aff"/>
+<ellipse cx="-48" cy="76" rx="15" ry="26" fill="white" transform="rotate(-35 -48 76)"/>
+</g>
+<g transform="translate(374 365) rotate(9)">
+<path d="M-55 11Q-52-43-8-45Q-20-60-9-70Q6-63 2-46Q17-74 31-61Q28-49 12-44Q51-38 56 10Q67 62 0 57Q-66 63-55 11" fill="url(#sun)"/>
+<use href="#eyes" transform="translate(-6 2) scale(.78)"/>
+</g>
+<g fill="#ffe997"><use href="#spark" x="148" y="446"/><use href="#spark" x="399" y="467"/><circle cx="184" cy="480" r="4"/><circle cx="437" cy="433" r="3"/></g>
+<path filter="url(#grain)" opacity=".08" d="M0 0h560v560H0z"/>
+</g>
+<g transform="translate(111 123) rotate(-26)"><circle r="46" fill="url(#sun)"/><path d="M-44-10C-142 16 142 16 44-10" stroke="#fff9de" stroke-width="9" fill="none" stroke-linecap="round"/></g>
+<g transform="translate(311 132) rotate(7)"><path fill="white" d="M36 0H91a36 36 0 0 1 0 72H52L29 91l3-19A36 36 0 0 1 36 0"/><g fill="#8865ea"><circle cx="40" cy="36" r="6"/><circle cx="64" cy="36" r="6"/><circle cx="88" cy="36" r="6"/></g></g>
+<g fill="#9279ed"><use href="#spark" x="468" y="78"/><use href="#spark" x="30" y="348"/></g>
+<g fill="#ffc258"><use href="#spark" transform="translate(515 357) scale(1.7)"/><use href="#spark" x="316" y="244"/></g>
+</svg>
