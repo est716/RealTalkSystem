@@ -31,6 +31,9 @@ class RoomLifecycleIntegrationTest {
                 later.post(active.getId(), user, "hello");
                 later.getChatRoomRecord(idle.getId());
                 assertThrows(IllegalArgumentException.class, () -> later.post(idle.getId(), user, " "));
+                var lobby = new ChatRoomService(store, Clock.offset(start, Duration.ofHours(21)));
+                assertEquals(1260, lobby.getRoomList().stream()
+                        .filter(room -> room.id().equals(idle.getId())).findFirst().orElseThrow().idleMinutes());
                 // 剛好滿 24 小時仍保留；再過一秒，只有從未發言的房間到期。
                 var boundary = new ChatRoomService(store, Clock.offset(start, Duration.ofDays(1)));
                 boundary.removeExpired();
@@ -40,8 +43,10 @@ class RoomLifecycleIntegrationTest {
                 expired.removeExpired();
                 assertEquals(1, expired.getRoomList().size());
                 assertEquals(1, expired.getChatRoomRecord(active.getId()).size());
-                // 時間推進兩天後，兩個房間及其歷史紀錄都應清空。
-                new RoomExpirationScheduler(new ChatRoomService(store, Clock.offset(start, Duration.ofDays(2)))).run();
+                // 閒置 29 小時時，先確認清單已隱藏房間，再驗證排程實際刪除資料。
+                var overdue = new ChatRoomService(store, Clock.offset(start, Duration.ofHours(29).plusSeconds(2)));
+                assertTrue(overdue.getRoomList().isEmpty());
+                new RoomExpirationScheduler(overdue).run();
                 assertEquals(0, db.getCollection("chat_rooms").countDocuments());
                 assertEquals(0, db.getCollection("chat_messages").countDocuments());
             } finally {

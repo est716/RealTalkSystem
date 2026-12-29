@@ -1,6 +1,8 @@
 package com.example.demo;
 
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -32,7 +34,11 @@ public class ChatRoomService {
 
     /** 計算往前 24 小時的界線。剛好落在界線上的房間仍有效。 */
     private LocalDateTime cutoff() {
-        return LocalDateTime.ofInstant(clock.instant().minusSeconds(86400), clock.getZone());
+        return cutoff(clock.instant());
+    }
+
+    private LocalDateTime cutoff(Instant now) {
+        return LocalDateTime.ofInstant(now.minus(Duration.ofHours(24)), clock.getZone());
     }
 
     /** 在排程實際清除前就拒絕存取過期房間，與房間不存在時同樣回傳 404。 */
@@ -40,9 +46,17 @@ public class ChatRoomService {
         if (!db.active(id, cutoff())) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
     }
 
+    /** 保留原有時間欄位，另提供由伺服器計算的閒置分鐘數，避免瀏覽器時區影響顯示。 */
+    public record RoomSummary(String id, String name, LocalDateTime lastActiveAt, long idleMinutes) {}
+
     /** 只列出尚未過期的房間，瀏覽清單不會延長房間壽命。 */
-    public List<ChatRoom> getRoomList() {
-        return db.list(cutoff(), false);
+    public List<RoomSummary> getRoomList() {
+        var now = clock.instant();
+        return db.list(cutoff(now), false).stream().map(room -> {
+            var last = room.getLastActiveAt();
+            var idle = Duration.between(last.atZone(clock.getZone()).toInstant(), now);
+            return new RoomSummary(room.getId(), room.getName(), last, Math.max(0, idle.toMinutes()));
+        }).toList();
     }
 
     /** 建立時就設定活躍時間，使從未發言的房間也能到期。 */

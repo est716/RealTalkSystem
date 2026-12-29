@@ -37,7 +37,7 @@ public class RoomController {
 
     /** 回傳可加入的房間，讓前端同步大廳與近期清單。 */
     @GetMapping("/getRoomList")
-    public ResponseEntity<List<ChatRoom>> getRoomList() {
+    public ResponseEntity<List<ChatRoomService.RoomSummary>> getRoomList() {
         return ResponseEntity.ok(chatRoomService.getRoomList());
     }
 

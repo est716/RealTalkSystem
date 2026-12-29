@@ -20,7 +20,6 @@ async function refresh() {
   const version = ++request
   try {
     const list = await api.get('getRoomList')
-    now.value = Date.now()
     if (version !== request) return
     // 用完整房間清單排除失效項目，之後才套用使用者的搜尋條件。
     const history = recentRooms(list)
@@ -55,15 +54,13 @@ onUnmounted(() => {
 })
 const query = ref('')
 const dialog = ref()
-const now = ref(Date.now())
 // 近期清單沿用離開順序；所有聊天室則依最後活躍時間排序。
 const visible = computed(() => {
   const matches = (rooms.value || []).filter(room => room.name?.toLowerCase().includes(query.value.trim().toLowerCase()))
   return recent ? matches : matches.sort((a,b) => b.lastActiveAt.localeCompare(a.lastActiveAt))
 })
-// 以最近一次更新清單的時間計算相對時間，避免為每個房間各自啟動計時器。
-function lastActive(time) {
-  const minutes = Math.floor((now.value - Date.parse(time))/60000)
+// 與後端過期判斷使用同一個時間基準，不依賴使用者的時區或裝置時鐘。
+function lastActive(minutes) {
   if (minutes < 1) return '剛剛活躍'
   return (minutes < 60 ? minutes + ' 分鐘' : Math.floor(minutes/60) + ' 小時') + '前活躍'
 }
@@ -90,7 +87,7 @@ function lastActive(time) {
     </section>
     <RouterLink class="room" v-for="room in visible" :key="room.id" :to="'/chatRoom/' + room.id">
       <b><MessagesSquare/></b>
-      <div>{{room.name}}<small><Clock3 :size="14"/> {{lastActive(room.lastActiveAt)}} · #{{room.id.slice(0,5)}}</small></div>
+      <div>{{room.name}}<small><Clock3 :size="14"/> {{lastActive(room.idleMinutes)}} · #{{room.id.slice(0,5)}}</small></div>
       <span>加入 <ChevronRight/></span>
     </RouterLink>
     <dialog ref="dialog" @close="name='';error=''">
