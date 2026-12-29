@@ -16,6 +16,9 @@ public class ChatRoom {
     @Id
     private String id;
     private String name;
+    // 舊房間沒有此欄位，讀取時沿用空清單。
+    @lombok.Getter
+    private java.util.List<String> tagIds = java.util.List.of();
     // 建立房間時初始化，之後由發言流程更新，訂閱與閱讀不會續期。
     private LocalDateTime lastActiveAt;
 

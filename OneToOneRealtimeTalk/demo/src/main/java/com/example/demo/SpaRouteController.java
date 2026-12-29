@@ -7,7 +7,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 @Controller
 public class SpaRouteController {
     /** 只轉送已知的前端路徑，保留 API 錯誤與遺失資源的 HTTP 狀態碼。 */
-    @GetMapping({"/", "/welcomePage", "/startPage", "/recent", "/chatRoom/{roomId}"})
+    @GetMapping({"/", "/admin/tag-reviews", "/welcomePage", "/startPage", "/recent", "/chatRoom/{roomId}"})
     public String index() {
         return "forward:/index.html";
     }

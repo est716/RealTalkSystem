@@ -18,16 +18,16 @@ import lombok.RequiredArgsConstructor;
 class RoleAccessInterceptor implements WebMvcConfigurer, HandlerInterceptor, ChannelInterceptor {
     private final RoleSessionRegistry roles;
 
-    /** 只保護房間 API，讓尚未取得憑證的訪客能開啟網頁與建立角色。 */
+    /** 保護房間與標籤 API，讓尚未取得憑證的訪客能開啟網頁與建立角色。 */
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        registry.addInterceptor(this).addPathPatterns("/api/rooms/**");
+        registry.addInterceptor(this).addPathPatterns("/api/rooms/**", "/api/tags", "/api/tags/**");
     }
 
     /** 在進入控制器前檢查 HTTP 的 Bearer 憑證。 */
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
-        roles.authenticate(request.getHeader("Authorization"));
+        request.setAttribute("role", roles.authenticate(request.getHeader("Authorization")));
         return true;
     }
 

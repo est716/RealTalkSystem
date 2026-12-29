@@ -3,7 +3,6 @@ import { ref } from 'vue'
 import { CircleHelp, X } from '@lucide/vue'
 import { role, connected } from './session'
 import RoleEntryPage from './RoleEntryPage.vue'
-import './theme.css'
 const help = ref()
 </script>
 

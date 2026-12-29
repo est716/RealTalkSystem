@@ -26,12 +26,12 @@ public class RoomController {
 
     private ChatRoomService chatRoomService;
 
-    protected record CreateRoomRequest(String roomName) {}
+    protected record CreateRoomRequest(String roomName, List<String> tagIds) {}
 
     /** 以房間名稱建立公開聊天室，建立者沒有額外管理權。 */
     @PostMapping("/createRoom")
     public ResponseEntity<ChatRoom> createRoom(@RequestBody CreateRoomRequest request) {
-        ChatRoom chatRoom = chatRoomService.createRoom(request.roomName());
+        ChatRoom chatRoom = chatRoomService.createRoom(request.roomName(), request.tagIds());
         return ResponseEntity.ok(chatRoom);
     }
 

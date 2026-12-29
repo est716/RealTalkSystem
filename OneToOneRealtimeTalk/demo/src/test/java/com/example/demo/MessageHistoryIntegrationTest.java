@@ -26,10 +26,12 @@ class MessageHistoryIntegrationTest {
         try (var client = MongoClients.create("mongodb://127.0.0.1:27017")) {
             var db = client.getDatabase("test_" + UUID.randomUUID());
             try {
-                var facade = new ChatDatabaseFacade(new MongoTemplate(client, db.getName()));
-                var service = new ChatRoomService(facade, Clock.systemDefaultZone());
+                var mongo = new MongoTemplate(client, db.getName());
+                var tags = new com.example.demo.tags.TagFixture(mongo);
+                var facade = new ChatDatabaseFacade(mongo);
+                var service = new ChatRoomService(facade, Clock.systemDefaultZone(), tags.catalog);
                 var mvc = MockMvcBuilders.standaloneSetup(new RoomController(service)).build();
-                var room = service.createRoom("新聊天室");
+                var room = service.createRoom("新聊天室", tags.ids);
                 mvc.perform(get("/api/rooms/{roomId}/messages", room.getId()))
                         .andExpect(status().isOk())
                         .andExpect(jsonPath("$.messages").isArray())
@@ -48,11 +50,12 @@ class MessageHistoryIntegrationTest {
             var db = client.getDatabase("test_" + UUID.randomUUID());
             try {
                 var mongo = new MongoTemplate(client, db.getName());
+                var tags = new com.example.demo.tags.TagFixture(mongo);
                 var facade = new ChatDatabaseFacade(mongo);
                 var clock = Clock.fixed(Instant.now(), ZoneOffset.UTC);
-                var service = new ChatRoomService(facade, clock);
-                var room = service.createRoom("legacy").getId();
-                var other = service.createRoom("other").getId();
+                var service = new ChatRoomService(facade, clock, tags.catalog);
+                var room = service.createRoom("legacy", tags.ids).getId();
+                var other = service.createRoom("other", tags.ids).getId();
                 var user = new User(UUID.randomUUID().toString(), "tester");
                 var ids = new ArrayList<String>();
                 var time = LocalDateTime.now(clock);
@@ -85,9 +88,9 @@ class MessageHistoryIntegrationTest {
                 assertThrows(ResponseStatusException.class, () -> service.history(room, "bad", null));
                 assertThrows(ResponseStatusException.class, () -> service.history(room, ids.getFirst(), ids.getLast()));
                 // 只讓另一個房間續期，確認刪除舊房間時不會清空整個共用集合。
-                var future = new ChatRoomService(facade, Clock.offset(clock, Duration.ofHours(20)));
+                var future = new ChatRoomService(facade, Clock.offset(clock, Duration.ofHours(20)), tags.catalog);
                 future.post(other, user, "keep");
-                new ChatRoomService(facade, Clock.offset(clock, Duration.ofHours(25))).removeExpired();
+                new ChatRoomService(facade, Clock.offset(clock, Duration.ofHours(25)), tags.catalog).removeExpired();
                 assertFalse(mongo.collectionExists("chat_messages_" + room));
                 assertEquals(1, db.getCollection("chat_messages").countDocuments());
                 assertEquals("keep", future.getChatRoomRecord(other).getFirst().content());

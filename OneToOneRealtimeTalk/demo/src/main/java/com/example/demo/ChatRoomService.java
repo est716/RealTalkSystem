@@ -15,6 +15,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.example.demo.models.ChatMessage;
 import com.example.demo.models.ChatRoom;
+import com.example.demo.tags.TagCatalogService;
 import com.example.demo.models.User;
 import lombok.RequiredArgsConstructor;
 
@@ -24,6 +25,7 @@ import lombok.RequiredArgsConstructor;
 public class ChatRoomService {
     private final ChatDatabaseFacade db;
     private final Clock clock;
+    private final TagCatalogService catalog;
     // 鎖只協調目前的 JVM，多個後端實例不會共用。
     private final Object[] locks = Stream.generate(Object::new).limit(128).toArray(Object[]::new);
 
@@ -47,7 +49,7 @@ public class ChatRoomService {
     }
 
     /** 保留原有時間欄位，另提供由伺服器計算的閒置分鐘數，避免瀏覽器時區影響顯示。 */
-    public record RoomSummary(String id, String name, LocalDateTime lastActiveAt, long idleMinutes) {}
+    public record RoomSummary(String id, String name, LocalDateTime lastActiveAt, long idleMinutes, List<String> tagIds) {}
 
     /** 只列出尚未過期的房間，瀏覽清單不會延長房間壽命。 */
     public List<RoomSummary> getRoomList() {
@@ -55,13 +57,13 @@ public class ChatRoomService {
         return db.list(cutoff(now), false).stream().map(room -> {
             var last = room.getLastActiveAt();
             var idle = Duration.between(last.atZone(clock.getZone()).toInstant(), now);
-            return new RoomSummary(room.getId(), room.getName(), last, Math.max(0, idle.toMinutes()));
+            return new RoomSummary(room.getId(), room.getName(), last, Math.max(0, idle.toMinutes()), room.getTagIds());
         }).toList();
     }
 
     /** 建立時就設定活躍時間，使從未發言的房間也能到期。 */
-    public ChatRoom createRoom(String roomName) {
-        return db.createRoom(new ChatRoom(UUID.randomUUID().toString(), roomName, LocalDateTime.now(clock)));
+    public ChatRoom createRoom(String roomName, List<String> tagIds) {
+        return db.createRoom(new ChatRoom(UUID.randomUUID().toString(), roomName, catalog.requireApproved(tagIds), LocalDateTime.now(clock)));
     }
 
     /** hasMore 表示沿本次查詢方向仍有下一頁，呼叫端以末筆 ID 繼續。 */

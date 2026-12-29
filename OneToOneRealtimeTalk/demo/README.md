@@ -3,12 +3,13 @@
 ## 角色與連線
 
 1. 以 POST /api/user/createUser 傳送 text/plain 名稱。回應包含 uuid、name、token。名稱可重複，公開 UUID 無法用來驗證身分。
-2. 前端將回應保留在 sessionStorage。所有 /api/rooms/** 請求及 /chatroom 的 STOMP CONNECT frame 都要帶 Authorization: Bearer <token>。請勿把 token 放入網址。正式環境使用 HTTPS 和 WSS。
+2. 前端將回應保留在 sessionStorage。所有 /api/rooms/**、/api/tags 及 /api/tags/** 請求及 /chatroom 的 STOMP CONNECT frame 都要帶 Authorization: Bearer <token>。請勿把 token 放入網址。正式環境使用 HTTPS 和 WSS。
 3. 建立角色後 60 秒內連線，停留大廳也要保持 STOMP 連線並啟用心跳。切換房間時只更換訂閱。重新整理後用原 token 重新連線。伺服器偵測到斷線後保留 60 秒，以容許重新整理。憑證失效或後端重啟後須重建角色。
 
 ## 房間與訊息
 
-- POST /api/rooms/createRoom 傳送 {"roomName":"大廳"}。
+- GET /api/tags 取得正式標籤。POST /api/tags/proposals 傳送 `{"name":"桌遊"}` 匿名送審，通過後才可選用。
+- POST /api/rooms/createRoom 傳送 `{"roomName":"大廳","tagIds":["正式標籤的 UUID"]}`。必須有 1 至 3 個不同的正式標籤 ID。
 - GET /api/rooms/getRoomList 取得有效房間。
 - GET /api/rooms/getChatRoomRecord/{roomId} 取得最新 50 則訊息，最新在前。
 - 訂閱 /topic/{roomId}，向 /app/chat/{roomId} 發送 application/json 格式的 {"content":"你好"}。伺服器決定發送者、訊息 ID 與時間。
@@ -64,3 +65,11 @@ MongoDB 須先啟動。啟動後由同一個 Spring Boot 服務提供網頁、AP
 - `RoleController` 處理角色請求，`RoleSessionRegistry` 保存角色工作階段，`RoleAccessInterceptor` 檢查請求的角色身分。
 - `RoomController` 與 `ChatMessageController` 分別處理聊天室和訊息請求。追查歷史訊息分頁時，可搭配 `ChatRoomService` 和 `MessageHistoryIntegrationTest` 閱讀。
 - `RoomExpirationScheduler` 定期觸發過期清理。`RoomSubscriptionCounter` 統計訂閱數，同一角色的多筆訂閱可能分別計入。
+
+## 標籤審核
+
+直接開啟 `/admin/tag-reviews`，使用獨立帳號 `RealTalkAdmin` 登入。後台僅能審核標籤，無管理員註冊或聊天室管理功能。一般角色的 Bearer 憑證不適用於審核 API。
+
+預設暫用密碼僅供本機測試。公開服務前請透過部署平台的機密設定，將 `REVIEWER_PASSWORD_HASH` 設為強密碼的 BCrypt 雜湊並重新啟動，勿將明文放入版本庫。後端使用 Spring Security 工作階段和 CSRF 防護。
+
+啟動時自動補齊 18 個基本標籤。已核准但尚未發布的提案會每 30 秒重試。舊房間沒有標籤仍可使用至自然過期。請同步部署新版前後端。

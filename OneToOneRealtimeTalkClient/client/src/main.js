@@ -1,10 +1,14 @@
 import { createApp } from 'vue'
-import App from './App.vue'
-import router from './router'
+import './theme.css'
 
-const app = createApp(App)
-
-// 先安裝路由再掛載，讓首次直接開啟房間網址也能取得路徑參數。
-app.use(router)
-
-app.mount('#app')
+// 後台不載入匿名角色模組，避免開啟審核頁時重新連線聊天室。
+async function start() {
+  if (location.pathname === '/admin/tag-reviews') {
+    const { default: Review } = await import('./TagReviewPage.vue')
+    createApp(Review).mount('#app')
+    return
+  }
+  const [{ default: App }, { default: router }] = await Promise.all([import('./App.vue'), import('./router')])
+  createApp(App).use(router).mount('#app')
+}
+start()
