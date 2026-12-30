@@ -1,0 +1,46 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "檢查 JDK 21",
+            "type": "process",
+            "options": {
+                "cwd": "${workspaceFolder}/OneToOneRealtimeTalk/demo"
+            },
+            "command": "sh",
+            "args": [
+                "-c",
+                "out=$(sh gradlew -q help --console=plain 2>&1) || { printf '%s\\n' \"$out\"; case \"$out\" in *'ERROR: JAVA_HOME'*|*'toolchain matching'*'languageVersion=21'*|*'Cannot find a Java installation'*'languageVersion=21'*) echo 'gradle/gradle-daemon-jvm.properties:1: 找不到 JDK 21。請安裝 JDK 21 或檢查 JAVA_HOME、PATH 和 Gradle 的 org.gradle.java.installations.paths，再重新載入 VS Code。';; esac; exit 1; }"
+            ],
+            "windows": {
+                "command": "powershell.exe",
+                "args": [
+                    "-NoProfile",
+                    "-Command",
+                    "$log = & .\\gradlew.bat -q help --console=plain 2>&1 | Out-String; if ($LASTEXITCODE) { Write-Output $log; if ($log -match 'ERROR: JAVA_HOME|(?s)(toolchain matching|Cannot find a Java installation).*languageVersion=21') { Write-Output 'gradle/gradle-daemon-jvm.properties:1: 找不到 JDK 21。請安裝 JDK 21 或檢查 JAVA_HOME、PATH 和 Gradle 的 org.gradle.java.installations.paths，再重新載入 VS Code。' }; exit 1 }"
+                ]
+            },
+            "runOptions": {
+                "runOn": "folderOpen"
+            },
+            "presentation": {
+                "reveal": "silent",
+                "revealProblems": "onProblem",
+                "clear": true
+            },
+            "problemMatcher": {
+                "owner": "jdk21",
+                "fileLocation": [
+                    "relative",
+                    "${workspaceFolder}/OneToOneRealtimeTalk/demo"
+                ],
+                "pattern": {
+                    "regexp": "^(gradle/gradle-daemon-jvm\\.properties):(1): (.+)$",
+                    "file": 1,
+                    "line": 2,
+                    "message": 3
+                }
+            }
+        }
+    ]
+}
